@@ -1,0 +1,16 @@
+{
+  "name": "BearTrackingApp",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "start": "cd BearTrackingApp && npm start",
+    "android": "cd BearTrackingApp && npm run android",
+    "ios": "cd BearTrackingApp && npm run ios",
+    "web": "cd BearTrackingApp && npm run web",
+    "install-deps": "cd BearTrackingApp && npm install",
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "private": true,
+  "dependencies": {}
+}

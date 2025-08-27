@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "BearTrackingApp",
+    "slug": "BearTrackingApp",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#ffffff"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.beartrackingapp.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Această aplicație are nevoie de acces la locația ta pentru a afișa poziția curentă pe hartă și pentru funcționalitățile de urmărire.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Această aplicație are nevoie de acces la locația ta pentru a afișa poziția curentă pe hartă și pentru funcționalitățile de urmărire."
+      }
+    },
+    "android": {
+      "package": "com.beartrackingapp.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION"
+      ]
+    },
+    "web": {
+    },
+
+    "plugins": [
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Această aplicație are nevoie de acces la locația ta pentru a afișa poziția curentă pe hartă și pentru funcționalitățile de urmărire."
+        }
+      ]
+    ]
+  }
+}
