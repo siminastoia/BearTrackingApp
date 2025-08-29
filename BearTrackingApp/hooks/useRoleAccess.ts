@@ -11,22 +11,17 @@ export const useRoleAccess = () => {
     userRole,
     
     // Verificări de rol specifice
-    isUser: userRole === 'user',
-    isAdmin: userRole === 'admin',
-    isSuperAdmin: userRole === 'superadmin',
-    
-    // Verificări ierarhice
-    canAccessAdminFeatures: hasRoleOrHigher('admin'),
-    canAccessSuperAdminFeatures: hasRoleOrHigher('superadmin'),
+    isBasic: userRole === 'basic',
+    isAuthority: userRole === 'authority',
     
     // Funcții utilitare
     hasRole: (role: UserRole) => userRole === role,
     hasRoleOrHigher: (role: UserRole) => hasRoleOrHigher(role),
     
     // Verificări pentru funcționalități specifice
-    canManageUsers: hasRoleOrHigher('admin'),
-    canManageRoles: hasRoleOrHigher('superadmin'),
-    canViewReports: hasRoleOrHigher('admin'),
-    canManageAuthorities: hasRoleOrHigher('superadmin'),
+    canCreateReports: userRole === 'authority',
+    canViewOfficialReports: userRole === 'authority',
+    canManageUsers: false, // Nu avem admin în schema actuală
+    canManageRoles: false, // Nu avem superadmin în schema actuală
   };
 };

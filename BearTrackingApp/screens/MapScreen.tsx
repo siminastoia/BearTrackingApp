@@ -1,232 +1,380 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { View, StyleSheet, Alert, ScrollView, Text, TouchableOpacity } from 'react-native';
-import { Button, ListItem, Header } from 'react-native-elements';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+import { 
+  View, 
+  StyleSheet, 
+  Alert, 
+  RefreshControl, 
+  ScrollView, 
+  Text, 
+  TouchableOpacity,
+  AppState,
+  AppStateStatus
+} from 'react-native';
+import { Button, Header } from 'react-native-elements';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { MapViewComponent } from '../components/MapView';
+import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { LocationPermissionHandler } from '../components/LocationPermissionHandler';
-import { LocationInfo } from '../components/LocationInfo';
 import { LocationStatus } from '../components/LocationStatus';
-import { ReportDateFilter } from '../components/ReportDateFilter';
-import { useLocationContext } from '../contexts/LocationContext';
-import { useReportContext } from '../contexts/ReportContext';
-import { MarkerData } from '../types/location';
-import { LocationUtils } from '../utils/locationUtils';
 import { BearReportForm } from '../components/BearReportForm';
-import { DateFilterType, DateUtils } from '../utils/dateUtils';
+import { useLocationContext } from '../contexts/LocationContext';
+import { supabase } from '../lib/supabase';
+import { DateUtils } from '../utils/dateUtils';
+
+// Tipuri pentru rapoartele publice (fără PII)
+export interface BearReportPublic {
+  id: string;
+  latitude: number;
+  longitude: number;
+  observed_behavior: string;
+  report_time: string;
+}
 
 interface MapScreenProps {
   onBack?: () => void;
 }
 
 export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
-  const [showLocationInfo, setShowLocationInfo] = useState(false);
-  const [selectedMarker, setSelectedMarker] = useState<MarkerData | null>(null);
-  const [showReportForm, setShowReportForm] = useState(false);
-  const [showDateFilter, setShowDateFilter] = useState(false);
-  const [selectedDateFilter, setSelectedDateFilter] = useState<DateFilterType>('all');
-  const [reportMarkers, setReportMarkers] = useState<MarkerData[]>([]);
-  const [loadingReports, setLoadingReports] = useState(false);
-  const mapRef = useRef<any>(null);
+  // State pentru rapoartele publice
+  const [publicReports, setPublicReports] = useState<BearReportPublic[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   
+  // State pentru formularul de raportare
+  const [showReportForm, setShowReportForm] = useState(false);
+  
+  // Referințe pentru cleanup
+  const mapRef = useRef<MapView>(null);
+  const realtimeChannelRef = useRef<any>(null);
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  
+  // Context pentru locația curentă
   const {
     currentLocation,
-    loading,
-    error,
+    loading: locationLoading,
+    error: locationError,
     permissionStatus,
     refreshLocation,
     isWatching,
     startWatching,
     stopWatching,
-    markers,
-    addMarker,
-    clearMarkers,
-    calculateDistance,
-    formatCoordinates,
-    getAddressFromCoordinates,
   } = useLocationContext();
 
-  const { getNearbyReports, getNearbyReportsWithDateFilter } = useReportContext();
+  // Debounced state update pentru performanță
+  const debouncedSetReports = useCallback((reports: BearReportPublic[]) => {
+    const timeoutId = setTimeout(() => {
+      setPublicReports(reports);
+    }, 100);
+    
+    return () => clearTimeout(timeoutId);
+  }, []);
 
-  const [address, setAddress] = useState<string | null>(null);
-
-  // Obține adresa pentru locația curentă
-  useEffect(() => {
-    if (currentLocation) {
-      getAddressFromCoordinates(currentLocation.coords).then(setAddress);
+  // Funcție pentru obținerea rapoartelor publice
+  const fetchPublicReports = useCallback(async (showLoading = true) => {
+    if (showLoading) {
+      setLoading(true);
     }
-  }, [currentLocation, getAddressFromCoordinates]);
+    setError(null);
 
-  const handleAddTestMarker = () => {
-    if (!currentLocation) {
-      Alert.alert('Eroare', 'Nu s-a putut obține locația curentă pentru a adăuga marker-ul de test.');
+    try {
+      console.log('Fetching public bear reports...');
+      
+      const { data, error: rpcError } = await supabase.rpc('get_bear_reports_public', { 
+        since: null 
+      });
+
+      if (rpcError) {
+        console.error('Error fetching public reports:', rpcError);
+        console.error('RPC Error details:', {
+          message: rpcError.message,
+          details: rpcError.details,
+          hint: rpcError.hint,
+          code: rpcError.code
+        });
+        setError('Nu s-au putut încărca rapoartele publice');
+        return;
+      }
+
+      if (data && Array.isArray(data)) {
+        console.log(`Loaded ${data.length} public bear reports`);
+        console.log('Sample report data:', data.length > 0 ? data[0] : 'No reports');
+        
+        // Validează datele înainte de a le seta
+        const validReports = data.filter(report => 
+          report && 
+          typeof report.latitude === 'number' && 
+          typeof report.longitude === 'number' &&
+          !isNaN(report.latitude) && 
+          !isNaN(report.longitude) &&
+          report.latitude >= -90 && report.latitude <= 90 &&
+          report.longitude >= -180 && report.longitude <= 180
+        );
+        
+        console.log(`${validReports.length} valid reports after filtering`);
+        debouncedSetReports(validReports);
+      } else {
+        console.log('No data received or data is not an array:', data);
+        debouncedSetReports([]);
+      }
+    } catch (err) {
+      console.error('Unexpected error fetching public reports:', err);
+      setError('Eroare neașteptată la încărcarea rapoartelor');
+    } finally {
+      if (showLoading) {
+        setLoading(false);
+      }
+    }
+  }, [debouncedSetReports]);
+
+  // Funcție pentru configurarea Realtime (cu fallback la polling)
+  const setupRealtimeOrPolling = useCallback(() => {
+    // Cleanup existing subscriptions
+    if (realtimeChannelRef.current) {
+      realtimeChannelRef.current.unsubscribe();
+      realtimeChannelRef.current = null;
+    }
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+
+    // Încearcă să configureze Realtime pentru view-ul public
+    try {
+      console.log('Setting up Realtime subscription for public bear reports...');
+      
+      const channel = supabase
+        .channel('realtime:public:bear_reports_public')
+        .on('postgres_changes', 
+          { 
+            event: '*', 
+            schema: 'public', 
+            table: 'bear_reports_public' 
+          }, 
+          (payload) => {
+            console.log('Realtime event received:', payload.eventType);
+            // Reîncarcă datele la orice schimbare
+            fetchPublicReports(false);
+          }
+        )
+        .subscribe((status) => {
+          console.log('Realtime subscription status:', status);
+          
+          if (status === 'SUBSCRIBED') {
+            console.log('Successfully subscribed to Realtime updates');
+          } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            console.log('Realtime failed, falling back to polling...');
+            setupPolling();
+          }
+        });
+
+      realtimeChannelRef.current = channel;
+      
+      // Fallback la polling după 5 secunde dacă Realtime nu funcționează
+      setTimeout(() => {
+        if (realtimeChannelRef.current && 
+            realtimeChannelRef.current.state !== 'joined') {
+          console.log('Realtime timeout, falling back to polling...');
+          setupPolling();
+        }
+      }, 5000);
+      
+    } catch (err) {
+      console.log('Realtime setup failed, using polling:', err);
+      setupPolling();
+    }
+  }, [fetchPublicReports]);
+
+  // Funcție pentru configurarea polling-ului
+  const setupPolling = useCallback(() => {
+    if (realtimeChannelRef.current) {
+      realtimeChannelRef.current.unsubscribe();
+      realtimeChannelRef.current = null;
+    }
+    
+    console.log('Setting up polling for public bear reports (30s interval)...');
+    pollIntervalRef.current = setInterval(() => {
+      fetchPublicReports(false);
+    }, 30000); // 30 secunde
+  }, [fetchPublicReports]);
+
+  // Handler pentru schimbarea stării aplicației
+  const handleAppStateChange = useCallback((nextAppState: AppStateStatus) => {
+    if (appStateRef.current.match(/inactive|background/) && nextAppState === 'active') {
+      console.log('App became active, refreshing public reports...');
+      fetchPublicReports(false);
+    }
+    appStateRef.current = nextAppState;
+  }, [fetchPublicReports]);
+
+  // Pull-to-refresh handler
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await fetchPublicReports(false);
+    setRefreshing(false);
+  }, [fetchPublicReports]);
+
+  // Helper pentru culoarea pin-ului bazată pe status (pentru viitor)
+  const statusToPinColor = useCallback((status: 'new' | 'in_progress' | 'resolved') => {
+    switch (status) {
+      case 'new':
+        return '#FF3B30'; // Roșu pentru nou
+      case 'in_progress':
+        return '#FF9500'; // Portocaliu pentru în progres
+      case 'resolved':
+        return '#34C759'; // Verde pentru rezolvat
+      default:
+        return '#FF3B30'; // Default roșu
+    }
+  }, []);
+
+  // Formatează data pentru afișare locală
+  const formatLocalDateTime = useCallback((dateString: string) => {
+    try {
+      const date = new Date(dateString);
+      return DateUtils.formatRelativeDate(date);
+    } catch (err) {
+      return 'Dată invalidă';
+    }
+  }, []);
+
+  // Effect pentru inițializarea componentei
+  useEffect(() => {
+    console.log('MapScreen mounted, initializing...');
+    
+    // Încarcă datele inițiale
+    fetchPublicReports();
+    
+    // Configurează Realtime sau polling
+    setupRealtimeOrPolling();
+    
+    // Configurează listener pentru starea aplicației
+    const subscription = AppState.addEventListener('change', handleAppStateChange);
+    
+    // Cleanup la unmount
+    return () => {
+      console.log('MapScreen unmounting, cleaning up...');
+      
+      if (realtimeChannelRef.current) {
+        realtimeChannelRef.current.unsubscribe();
+      }
+      
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+      
+      subscription?.remove();
+    };
+  }, [fetchPublicReports, setupRealtimeOrPolling, handleAppStateChange]);
+
+  // Handler pentru apăsarea pe marker
+  const handleMarkerPress = useCallback((report: BearReportPublic) => {
+    const formattedTime = formatLocalDateTime(report.report_time);
+    
+    Alert.alert(
+      'Raport urs',
+      `Comportament: ${report.observed_behavior || 'Nespecificat'}\n\nData: ${formattedTime}`,
+      [{ text: 'OK' }]
+    );
+  }, [formatLocalDateTime]);
+
+  // Handler pentru zoom la locația curentă
+  const handleZoomToCurrentLocation = useCallback(() => {
+    if (!currentLocation || !mapRef.current) {
+      Alert.alert('Eroare', 'Nu s-a putut obține locația curentă pentru zoom.');
       return;
     }
 
-    // Adaugă un marker de test la o distanță mică de locația curentă
-    const testMarker: MarkerData = {
-      id: `test-marker-${Date.now()}`,
-      coordinate: {
-        latitude: currentLocation.coords.latitude + 0.001,
-        longitude: currentLocation.coords.longitude + 0.001,
-      },
-      title: 'Marker de test',
-      description: 'Acesta este un marker de test adăugat manual',
-      type: 'bear',
+    const region = {
+      latitude: currentLocation.coords.latitude,
+      longitude: currentLocation.coords.longitude,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
     };
 
-    addMarker(testMarker);
-    Alert.alert('Succes', 'Marker-ul de test a fost adăugat pe hartă!');
-  };
+    mapRef.current.animateToRegion(region, 1000);
+  }, [currentLocation]);
 
-  const handleMarkerPress = (marker: MarkerData) => {
-    setSelectedMarker(marker);
-    
-    if (currentLocation && marker.id !== 'current-location') {
-      const distance = calculateDistance(currentLocation.coords, marker.coordinate);
-      const bearing = LocationUtils.calculateBearing(currentLocation.coords, marker.coordinate);
-      const direction = LocationUtils.formatBearing(bearing);
-      
-      Alert.alert(
-        marker.title || 'Marker',
-        `${marker.description || 'Fără descriere'}\n\nDistanța: ${LocationUtils.formatDistance(distance)}\nDirecția: ${direction} (${bearing.toFixed(0)}°)`,
-        [{ text: 'OK' }]
-      );
+  // Handler pentru zoom la toate rapoartele
+  const handleFitToReports = useCallback(() => {
+    if (!mapRef.current || publicReports.length === 0) {
+      Alert.alert('Info', 'Nu există rapoarte pentru a ajusta zoom-ul.');
+      return;
     }
-  };
 
-  const handleLocationChange = (location: any) => {
-    console.log('Locația s-a schimbat:', LocationUtils.formatCoordinates(location.coords));
-  };
+    if (publicReports.length === 1) {
+      // Dacă există doar un raport, centrează pe el
+      const report = publicReports[0];
+      const region = {
+        latitude: Number(report.latitude),
+        longitude: Number(report.longitude),
+        latitudeDelta: 0.01,
+        longitudeDelta: 0.01,
+      };
+      mapRef.current.animateToRegion(region, 1000);
+      return;
+    }
 
-  const toggleLocationTracking = () => {
+    // Calculează bounding box pentru toate rapoartele
+    const coordinates = publicReports.map(report => ({
+      latitude: Number(report.latitude),
+      longitude: Number(report.longitude),
+    }));
+
+    mapRef.current.fitToCoordinates(coordinates, {
+      edgePadding: { top: 50, right: 50, bottom: 50, left: 50 },
+      animated: true,
+    });
+  }, [publicReports]);
+
+  // Toggle pentru urmărirea locației
+  const toggleLocationTracking = useCallback(() => {
     if (isWatching) {
       stopWatching();
     } else {
       startWatching();
     }
-  };
+  }, [isWatching, startWatching, stopWatching]);
 
-  const handleZoomToCurrentLocation = () => {
+  // Handler pentru deschiderea formularului de raportare
+  const handleReportBear = useCallback(() => {
     if (!currentLocation) {
-      Alert.alert('Eroare', 'Nu s-a putut obține locația curentă pentru zoom.');
-      return;
-    }
-
-    // Creează o regiune cu zoom foarte aproape
-    const closeZoomRegion = {
-      latitude: currentLocation.coords.latitude,
-      longitude: currentLocation.coords.longitude,
-      latitudeDelta: 0.002, // Zoom foarte aproape (aproximativ 200m)
-      longitudeDelta: 0.002,
-    };
-
-    // Folosește referința către MapView pentru a face zoom
-    if (mapRef.current) {
-      mapRef.current.animateToRegion(closeZoomRegion, 1000);
-      
-      // Afișează un mesaj de confirmare
-      setTimeout(() => {
-        Alert.alert(
-          'Zoom aplicat', 
-          'Harta a fost centrată pe locația ta curentă cu zoom apropiat.',
-          [{ text: 'OK' }]
-        );
-      }, 1200); // Așteaptă să se termine animația
-    }
-  };
-
-  const handleReportBear = () => {
-    if (!currentLocation) {
-      Alert.alert('Eroare', 'Nu s-a putut obține locația curentă pentru raportare.');
-      return;
-    }
-
-    setShowReportForm(true);
-  };
-
-  const handleLoadNearbyReports = async (dateFilter: DateFilterType = selectedDateFilter) => {
-    if (!currentLocation) {
-      Alert.alert('Eroare', 'Nu s-a putut obține locația curentă.');
-      return;
-    }
-
-    setLoadingReports(true);
-    try {
-      const nearbyReports = await getNearbyReportsWithDateFilter(currentLocation.coords, 10, dateFilter); // 10km radius
-      
-      // Șterge markerii de rapoarte existenți
-      clearReportMarkers();
-      
-      // Creează markeri pentru rapoartele din apropiere
-      const newReportMarkers: MarkerData[] = nearbyReports.map((report, index) => ({
-        id: `report-${report.id}`,
-        coordinate: {
-          latitude: report.latitude,
-          longitude: report.longitude,
-        },
-        title: `Raport urs #${index + 1}`,
-        description: `Raportul de ${report.user_name}\n${DateUtils.formatRelativeDate(new Date(report.report_time))}\n${report.observed_behavior || 'Fără comportament specificat'}`,
-        type: 'bear',
-      }));
-      
-      // Adaugă markerii pe hartă
-      newReportMarkers.forEach(marker => addMarker(marker));
-      setReportMarkers(newReportMarkers);
-
-      const filterLabel = DateUtils.getFilterLabel(dateFilter);
       Alert.alert(
-        'Rapoarte încărcate',
-        `Au fost găsite ${nearbyReports.length} rapoarte de urși în raza de 10km pentru perioada: ${filterLabel}.`,
+        'Locația necesară',
+        'Pentru a raporta un urs, este necesară locația ta curentă. Te rugăm să activezi GPS-ul și să permiți accesul la locație.',
         [{ text: 'OK' }]
       );
-    } catch (error) {
-      console.error('Error loading nearby reports:', error);
-      Alert.alert('Eroare', 'Nu s-au putut încărca rapoartele din apropiere.');
-    } finally {
-      setLoadingReports(false);
+      return;
     }
-  };
+    setShowReportForm(true);
+  }, [currentLocation]);
 
-  const clearReportMarkers = () => {
-    // Șterge doar markerii de rapoarte, nu și pe cei de test sau locația curentă
-    reportMarkers.forEach(marker => {
-      // Găsește și șterge marker-ul din contextul de locație
-      const allMarkers = markers.filter(m => m.id !== marker.id);
-      // Această funcție nu există în contextul actual, așa că vom folosi clearMarkers și re-adăuga markerii non-report
-    });
-    setReportMarkers([]);
-  };
+  // Handler pentru închiderea formularului de raportare
+  const handleCloseReportForm = useCallback(() => {
+    setShowReportForm(false);
+    // Reîncarcă rapoartele după ce se închide formularul pentru a vedea noul raport
+    fetchPublicReports(false);
+  }, [fetchPublicReports]);
 
-  const handleDateFilterChange = (newFilter: DateFilterType) => {
-    setSelectedDateFilter(newFilter);
-    if (currentLocation) {
-      handleLoadNearbyReports(newFilter);
-    }
-  };
-
-  const toggleDateFilter = () => {
-    setShowDateFilter(!showDateFilter);
-  };
-
-  const renderLocationInfo = () => {
-    if (!showLocationInfo || !currentLocation) return null;
-
-    return (
-      <LocationInfo
-        location={currentLocation}
-        onClose={() => setShowLocationInfo(false)}
-      />
-    );
-  };
-
+  // Renderează controalele
   const renderControls = () => (
     <View style={styles.controlsContainer}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView 
+        horizontal 
+        showsHorizontalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor="#007AFF"
+          />
+        }
+      >
         <Button
           title="Reîmprospătează"
           onPress={refreshLocation}
-          loading={loading}
+          loading={locationLoading}
           buttonStyle={[styles.controlButton, styles.primaryButton]}
           titleStyle={styles.buttonText}
         />
@@ -242,58 +390,78 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
         />
         
         <Button
-          title="🐻 Raportează urs"
-          onPress={handleReportBear}
-          disabled={!currentLocation}
-          buttonStyle={[styles.controlButton, styles.reportButton]}
-          titleStyle={styles.buttonText}
-        />
-        
-        <Button
-          title="Încarcă rapoarte"
-          onPress={() => handleLoadNearbyReports()}
-          disabled={!currentLocation}
-          loading={loadingReports}
+          title="Reîncarcă rapoarte"
+          onPress={() => fetchPublicReports()}
+          loading={loading}
           buttonStyle={[styles.controlButton, styles.warningButton]}
           titleStyle={styles.buttonText}
         />
         
         <Button
-          title={showDateFilter ? 'Ascunde filtru' : 'Filtrează rapoarte'}
-          onPress={toggleDateFilter}
-          disabled={!currentLocation}
-          buttonStyle={[styles.controlButton, styles.filterButton]}
+          title="Vezi toate"
+          onPress={handleFitToReports}
+          disabled={publicReports.length === 0}
+          buttonStyle={[
+            styles.controlButton, 
+            styles.infoButton,
+            publicReports.length === 0 && styles.disabledButton
+          ]}
           titleStyle={styles.buttonText}
+          icon={
+            <Ionicons 
+              name="expand" 
+              size={16} 
+              color="#fff" 
+              style={{ marginRight: 5 }} 
+            />
+          }
         />
         
         <Button
-          title="Adaugă marker test"
-          onPress={handleAddTestMarker}
-          disabled={!currentLocation}
-          buttonStyle={[styles.controlButton, styles.secondaryButton]}
+          title="Raportează urs"
+          onPress={handleReportBear}
+          buttonStyle={[styles.controlButton, styles.reportButton]}
           titleStyle={styles.buttonText}
-        />
-        
-        <Button
-          title="Șterge markeri"
-          onPress={() => {
-            clearMarkers();
-            Alert.alert('Succes', 'Toți markerii au fost șterși!');
-          }}
-          buttonStyle={[styles.controlButton, styles.dangerButton]}
-          titleStyle={styles.buttonText}
-        />
-        
-        <Button
-          title={showLocationInfo ? 'Ascunde info' : 'Arată info'}
-          onPress={() => setShowLocationInfo(!showLocationInfo)}
-          disabled={!currentLocation}
-          buttonStyle={[styles.controlButton, styles.infoButton]}
-          titleStyle={styles.buttonText}
+          icon={
+            <Ionicons 
+              name="warning" 
+              size={16} 
+              color="#fff" 
+              style={{ marginRight: 5 }} 
+            />
+          }
         />
       </ScrollView>
     </View>
   );
+
+  // Renderează starea de încărcare
+  if (loading && publicReports.length === 0) {
+    return (
+      <LocationPermissionHandler>
+        <SafeAreaView style={styles.container}>
+          {onBack && (
+            <Header
+              centerComponent={{
+                text: 'Hartă rapoarte publice',
+                style: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
+              }}
+              leftComponent={{
+                icon: 'arrow-back',
+                color: '#fff',
+                onPress: onBack
+              }}
+              backgroundColor="#2089dc"
+            />
+          )}
+          
+          <View style={styles.loadingContainer}>
+            <Text style={styles.loadingText}>Se încarcă rapoartele publice...</Text>
+          </View>
+        </SafeAreaView>
+      </LocationPermissionHandler>
+    );
+  }
 
   return (
     <LocationPermissionHandler>
@@ -301,8 +469,8 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
         {onBack && (
           <Header
             centerComponent={{
-              text: 'Hartă',
-              style: { color: '#fff', fontSize: 20, fontWeight: 'bold' }
+              text: 'Hartă rapoarte publice',
+              style: { color: '#fff', fontSize: 18, fontWeight: 'bold' }
             }}
             leftComponent={{
               icon: 'arrow-back',
@@ -314,15 +482,44 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
         )}
         
         <View style={styles.mapContainer}>
-          <MapViewComponent
+          <MapView
             ref={mapRef}
-            showCurrentLocation={true}
-            followUser={isWatching}
-            markers={markers.filter(m => m.id !== 'current-location')}
-            onLocationChange={handleLocationChange}
-            onMarkerPress={handleMarkerPress}
+            provider={PROVIDER_GOOGLE}
             style={styles.map}
-          />
+            initialRegion={{
+              latitude: currentLocation?.coords.latitude || 45.9432,
+              longitude: currentLocation?.coords.longitude || 24.9668,
+              latitudeDelta: 0.1,
+              longitudeDelta: 0.1,
+            }}
+            showsUserLocation={true}
+            showsMyLocationButton={false}
+            followsUserLocation={isWatching}
+          >
+            {/* Markere pentru rapoartele publice */}
+            {publicReports.map((report) => {
+              // Debug logging pentru fiecare marker
+              console.log(`Rendering marker for report ${report.id}:`, {
+                latitude: report.latitude,
+                longitude: report.longitude,
+                behavior: report.observed_behavior
+              });
+              
+              return (
+                <Marker
+                  key={report.id}
+                  coordinate={{
+                    latitude: Number(report.latitude),
+                    longitude: Number(report.longitude),
+                  }}
+                  title={report.observed_behavior || 'Raport urs'}
+                  description={formatLocalDateTime(report.report_time)}
+                  pinColor={statusToPinColor('new')} // Toate rapoartele sunt considerate 'new' pentru moment
+                  onPress={() => handleMarkerPress(report)}
+                />
+              );
+            })}
+          </MapView>
           
           {/* Buton flotant pentru zoom la locația curentă */}
           <TouchableOpacity
@@ -340,34 +537,65 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
               color={currentLocation ? "#fff" : "#999"} 
             />
           </TouchableOpacity>
+
+          {/* Buton flotant pentru raportarea ursilor */}
+          <TouchableOpacity
+            style={[
+              styles.reportFloatingButton,
+              !currentLocation && styles.reportFloatingButtonDisabled
+            ]}
+            onPress={handleReportBear}
+            disabled={!currentLocation}
+            activeOpacity={0.7}
+          >
+            <Ionicons 
+              name="warning" 
+              size={28} 
+              color={currentLocation ? "#fff" : "#999"} 
+            />
+          </TouchableOpacity>
+          
+          {/* Indicator pentru numărul de rapoarte */}
+          <View style={styles.reportsCounter}>
+            <Text style={styles.reportsCounterText}>
+              {publicReports.length} rapoarte
+            </Text>
+          </View>
         </View>
 
         <LocationStatus
           permissionStatus={permissionStatus}
-          error={error}
+          error={locationError}
           isWatching={isWatching}
-          loading={loading}
+          loading={locationLoading}
         />
+
+        {/* Afișează eroarea dacă există */}
+        {error && (
+          <View style={styles.errorContainer}>
+            <Text style={styles.errorText}>{error}</Text>
+            <TouchableOpacity 
+              style={styles.retryButton}
+              onPress={() => fetchPublicReports()}
+            >
+              <Text style={styles.retryButtonText}>Reîncearcă</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
+
 
         {renderControls()}
 
-        {/* Filtrul de date pentru rapoarte */}
-        <ReportDateFilter
-          visible={showDateFilter}
-          selectedFilter={selectedDateFilter}
-          onFilterChange={handleDateFilterChange}
-          reportCount={reportMarkers.length}
-        />
-
-        {renderLocationInfo()}
-
-        {/* Formularul de raportare a urșilor */}
+        {/* Formular pentru raportarea ursilor */}
         {currentLocation && (
           <BearReportForm
             visible={showReportForm}
-            onClose={() => setShowReportForm(false)}
-            coordinates={currentLocation.coords}
-            address={address}
+            onClose={handleCloseReportForm}
+            coordinates={{
+              latitude: currentLocation.coords.latitude,
+              longitude: currentLocation.coords.longitude,
+            }}
           />
         )}
       </SafeAreaView>
@@ -379,6 +607,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: '#f5f5f5',
+  },
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  loadingText: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
   },
   mapContainer: {
     flex: 1,
@@ -409,26 +648,23 @@ const styles = StyleSheet.create({
   primaryButton: {
     backgroundColor: '#007AFF',
   },
-  secondaryButton: {
-    backgroundColor: '#34C759',
-  },
   successButton: {
     backgroundColor: '#30D158',
   },
   dangerButton: {
     backgroundColor: '#FF3B30',
   },
-  infoButton: {
+  warningButton: {
     backgroundColor: '#FF9500',
   },
   reportButton: {
     backgroundColor: '#FF3B30',
   },
-  warningButton: {
-    backgroundColor: '#FF9500',
+  infoButton: {
+    backgroundColor: '#5856D6',
   },
-  filterButton: {
-    backgroundColor: '#6C5CE7',
+  disabledButton: {
+    backgroundColor: '#ccc',
   },
   buttonText: {
     fontSize: 14,
@@ -456,5 +692,82 @@ const styles = StyleSheet.create({
   zoomButtonDisabled: {
     backgroundColor: '#ccc',
     shadowOpacity: 0.1,
+  },
+  reportFloatingButton: {
+    position: 'absolute',
+    bottom: 90,
+    right: 20,
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    backgroundColor: '#FF3B30',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: {
+      width: 0,
+      height: 3,
+    },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 8,
+  },
+  reportFloatingButtonDisabled: {
+    backgroundColor: '#ccc',
+    shadowOpacity: 0.1,
+  },
+  reportsCounter: {
+    position: 'absolute',
+    top: 20,
+    left: 20,
+    backgroundColor: 'rgba(0, 122, 255, 0.9)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 16,
+  },
+  reportsCounterText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  errorContainer: {
+    backgroundColor: '#FFE6E6',
+    padding: 12,
+    margin: 10,
+    borderRadius: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  errorText: {
+    color: '#D32F2F',
+    fontSize: 14,
+    flex: 1,
+  },
+  retryButton: {
+    backgroundColor: '#007AFF',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 6,
+    marginLeft: 10,
+  },
+  retryButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  emptyContainer: {
+    padding: 20,
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    margin: 10,
+    borderRadius: 8,
+  },
+  emptyText: {
+    fontSize: 16,
+    color: '#666',
+    textAlign: 'center',
+    marginTop: 10,
+    marginBottom: 15,
   },
 });

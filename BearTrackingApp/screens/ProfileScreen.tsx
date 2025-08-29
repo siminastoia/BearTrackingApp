@@ -18,7 +18,7 @@ import { useRoleAccess } from '../hooks/useRoleAccess';
 import { ProfileEditScreen } from './ProfileEditScreen';
 import { UserManagementScreen } from './UserManagementScreen';
 import { ValidationUtils } from '../utils/validation';
-import { ROLE_LABELS } from '../types/profile';
+import { ROLE_LABELS, REQUEST_AUTHORITY_LABELS } from '../types/profile';
 import { SuperAdminOnly } from '../components/RoleGuard';
 
 export const ProfileScreen: React.FC = () => {
@@ -187,11 +187,25 @@ export const ProfileScreen: React.FC = () => {
                 <ListItem.Subtitle>
                   <Text style={[
                     styles.roleText,
-                    userRole === 'superadmin' && styles.superAdminRole,
-                    userRole === 'admin' && styles.adminRole,
-                    userRole === 'user' && styles.userRole,
+                    userRole === 'authority' && styles.authorityRole,
+                    userRole === 'basic' && styles.basicRole,
                   ]}>
-                    {userRole ? ROLE_LABELS[userRole] : 'Utilizator'}
+                    {userRole ? ROLE_LABELS[userRole] : 'Utilizator de bază'}
+                  </Text>
+                </ListItem.Subtitle>
+              </ListItem.Content>
+            </ListItem>
+
+            <ListItem containerStyle={styles.listItem}>
+              <ListItem.Content>
+                <ListItem.Title>Cerere autoritate</ListItem.Title>
+                <ListItem.Subtitle>
+                  <Text style={[
+                    styles.requestAuthorityText,
+                    profile.request_authority === 'Da' && styles.requestAuthorityYes,
+                    profile.request_authority === 'Nu' && styles.requestAuthorityNo,
+                  ]}>
+                    {profile.request_authority ? REQUEST_AUTHORITY_LABELS[profile.request_authority] : 'Nu'}
                   </Text>
                 </ListItem.Subtitle>
               </ListItem.Content>
@@ -377,14 +391,21 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontSize: 14,
   },
-  superAdminRole: {
-    color: '#FF3B30',
+  authorityRole: {
+    color: '#007AFF',
   },
-  adminRole: {
+  basicRole: {
+    color: '#34C759',
+  },
+  requestAuthorityText: {
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  requestAuthorityYes: {
     color: '#FF9500',
   },
-  userRole: {
-    color: '#34C759',
+  requestAuthorityNo: {
+    color: '#8E8E93',
   },
   manageUsersButton: {
     backgroundColor: '#007AFF',

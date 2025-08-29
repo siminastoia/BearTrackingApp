@@ -60,7 +60,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       } else {
         setProfile(data);
         setHasProfile(!!data);
-        setUserRole(data?.role || 'user');
+        setUserRole(data?.role || 'basic');
       }
     } catch (error) {
       console.error('Error in refreshProfile:', error);
@@ -91,7 +91,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
 
       setProfile(data);
       setHasProfile(true);
-      setUserRole(data?.role || 'user');
+      setUserRole(data?.role || 'basic');
       return { success: true };
     } catch (error) {
       console.error('Error in createProfile:', error);
@@ -192,7 +192,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
       // Actualizăm profilul în context cu datele returnate de server
       console.log('ProfileContext: Setting updated profile data');
       setProfile(data);
-      setUserRole(data?.role || 'user');
+      setUserRole(data?.role || 'basic');
       return { success: true };
     } catch (error) {
       console.error('ProfileContext: Error in updateProfile:', error);
@@ -280,9 +280,8 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
     if (!userRole) return false;
 
     const roleHierarchy: Record<UserRole, number> = {
-      'user': 1,
-      'admin': 2,
-      'superadmin': 3
+      'basic': 1,
+      'authority': 2
     };
 
     return roleHierarchy[userRole] >= roleHierarchy[requiredRole];

@@ -29,7 +29,8 @@ export class ProfileService {
           .upsert({
             id: userId,
             ...profileData,
-            role: profileData.role || 'user', // Default role
+            role: profileData.role || 'basic', // Default role
+            request_authority: profileData.request_authority || 'Nu', // Default request_authority
           }, {
             onConflict: 'id',
             ignoreDuplicates: false,
@@ -67,7 +68,8 @@ export class ProfileService {
         .insert({
           id: userId,
           ...profileData,
-          role: profileData.role || 'user', // Default role
+          role: profileData.role || 'basic', // Default role
+          request_authority: profileData.request_authority || 'Nu', // Default request_authority
           // Nu setăm manual created_at și updated_at, le lasăm pe default-urile din DB
         })
         .select('*')
@@ -186,7 +188,8 @@ export class ProfileService {
           phone: profileData.phone || '',
           blood_type: profileData.blood_type || 'A+',
           emergency_contact: profileData.emergency_contact || '',
-          role: profileData.role || 'user',
+          role: profileData.role || 'basic',
+          request_authority: profileData.request_authority || 'Nu',
         };
         
         const createResult = await this.createProfile(userId, newProfileData);
@@ -363,7 +366,7 @@ export class ProfileService {
         return { role: null, error };
       }
 
-      return { role: data?.role || 'user', error: null };
+      return { role: data?.role || 'basic', error: null };
     } catch (error) {
       console.error('Error fetching user role:', error);
       return { role: null, error: { message: 'Eroare neașteptată la încărcarea rolului' } };
@@ -371,7 +374,7 @@ export class ProfileService {
   }
 
   /**
-   * Actualizează rolul unui utilizator (doar pentru superadmin)
+   * Actualizează rolul unui utilizator (funcționalitate dezactivată în schema actuală)
    */
   static async updateUserRole(targetUserId: string, newRole: UserRole, currentUserId: string): Promise<{ success: boolean; error?: any }> {
     try {
@@ -381,24 +384,8 @@ export class ProfileService {
         return { success: false, error: { message: 'Utilizator neautentificat' } };
       }
 
-      // Verificăm că utilizatorul curent este superadmin
-      const { role: currentUserRole } = await this.getUserRole(currentUserId);
-      if (currentUserRole !== 'superadmin') {
-        return { success: false, error: { message: 'Nu aveți permisiunea să modificați rolurile' } };
-      }
-
-      // Actualizăm rolul utilizatorului țintă
-      const { error } = await supabase
-        .from('profiles')
-        .update({ role: newRole })
-        .eq('id', targetUserId);
-
-      if (error) {
-        console.error('Supabase error updating user role:', error);
-        return { success: false, error };
-      }
-
-      return { success: true };
+      // În schema actuală nu avem admin/superadmin, deci această funcționalitate este dezactivată
+      return { success: false, error: { message: 'Funcționalitatea de modificare a rolurilor nu este disponibilă în schema actuală' } };
     } catch (error) {
       console.error('Error updating user role:', error);
       return { success: false, error: { message: 'Eroare neașteptată la actualizarea rolului' } };
@@ -414,9 +401,8 @@ export class ProfileService {
       if (!role) return false;
 
       const roleHierarchy: Record<UserRole, number> = {
-        'user': 1,
-        'admin': 2,
-        'superadmin': 3
+        'basic': 1,
+        'authority': 2
       };
 
       return roleHierarchy[role] >= roleHierarchy[requiredRole];
@@ -427,7 +413,7 @@ export class ProfileService {
   }
 
   /**
-   * Obține toți utilizatorii cu rolurile lor (doar pentru admin și superadmin)
+   * Obține toți utilizatorii cu rolurile lor (doar pentru authority)
    */
   static async getAllUsersWithRoles(currentUserId: string): Promise<{ data: Array<{id: string, full_name: string, role: UserRole, created_at: string}> | null; error: any }> {
     try {
@@ -437,8 +423,8 @@ export class ProfileService {
         return { data: null, error: { message: 'Utilizator neautentificat' } };
       }
 
-      // Verificăm că utilizatorul curent este admin sau superadmin
-      const hasPermission = await this.hasRoleOrHigher(currentUserId, 'admin');
+      // Verificăm că utilizatorul curent este authority (în schema actuală nu avem admin)
+      const hasPermission = await this.hasRoleOrHigher(currentUserId, 'authority');
       if (!hasPermission) {
         return { data: null, error: { message: 'Nu aveți permisiunea să vizualizați utilizatorii' } };
       }

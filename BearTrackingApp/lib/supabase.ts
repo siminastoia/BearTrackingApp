@@ -20,8 +20,8 @@ if (typeof global.structuredClone === 'undefined') {
   };
 }
 
-const supabaseUrl = 'https://zkpkepawqolmetilgllo.supabase.co';
-const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InprcGtlcGF3cW9sbWV0aWxnbGxvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTI2NjMzMDIsImV4cCI6MjA2ODIzOTMwMn0.4OvziuEo1BdSLDT_WzhQGe6SaxDsNuG55-aWjZPNcRQ';
+const supabaseUrl = 'https://qilhopghpvzybejzktlv.supabase.co';
+const supabaseAnonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFpbGhvcGdocHZ6eWJlanprdGx2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTYzOTQwMjIsImV4cCI6MjA3MTk3MDAyMn0.0Y6U6EW3BRE2NPwz_wB2imEiM0_Y0Lmw9JznHkoyFcM';
 
 export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {

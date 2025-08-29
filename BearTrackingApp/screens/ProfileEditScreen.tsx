@@ -16,7 +16,7 @@ import {
   ButtonGroup,
 } from 'react-native-elements';
 import { useProfile } from '../contexts/ProfileContext';
-import { ProfileFormData, BloodType, BLOOD_TYPES } from '../types/profile';
+import { ProfileFormData, BloodType, BLOOD_TYPES, RequestAuthority, REQUEST_AUTHORITY_OPTIONS, REQUEST_AUTHORITY_LABELS } from '../types/profile';
 import { ValidationUtils } from '../utils/validation';
 
 interface ProfileEditScreenProps {
@@ -30,9 +30,11 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onBack }) 
     phone: '',
     blood_type: 'A+',
     emergency_contact: '',
+    request_authority: 'Nu',
   });
   const [loading, setLoading] = useState(false);
   const [selectedBloodTypeIndex, setSelectedBloodTypeIndex] = useState(0);
+  const [selectedRequestAuthorityIndex, setSelectedRequestAuthorityIndex] = useState(0);
 
   useEffect(() => {
     if (profile) {
@@ -41,10 +43,14 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onBack }) 
         phone: profile.phone,
         blood_type: profile.blood_type,
         emergency_contact: profile.emergency_contact,
+        request_authority: profile.request_authority || 'Nu',
       });
       
       const bloodTypeIndex = BLOOD_TYPES.indexOf(profile.blood_type);
       setSelectedBloodTypeIndex(bloodTypeIndex >= 0 ? bloodTypeIndex : 0);
+      
+      const requestAuthorityIndex = REQUEST_AUTHORITY_OPTIONS.indexOf(profile.request_authority || 'Nu');
+      setSelectedRequestAuthorityIndex(requestAuthorityIndex >= 0 ? requestAuthorityIndex : 0);
     }
   }, [profile]);
 
@@ -63,12 +69,21 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onBack }) 
     }));
   };
 
+  const handleRequestAuthorityChange = (selectedIndex: number) => {
+    setSelectedRequestAuthorityIndex(selectedIndex);
+    setFormData(prev => ({
+      ...prev,
+      request_authority: REQUEST_AUTHORITY_OPTIONS[selectedIndex],
+    }));
+  };
+
   const validateForm = (): boolean => {
     const validations = [
       ValidationUtils.validateFullName(formData.full_name),
       ValidationUtils.validatePhoneNumber(formData.phone),
       ValidationUtils.validateBloodType(formData.blood_type),
       ValidationUtils.validateEmergencyContact(formData.emergency_contact),
+      ValidationUtils.validateRequestAuthority(formData.request_authority || 'Nu'),
     ];
 
     for (const validation of validations) {
@@ -226,6 +241,21 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onBack }) 
             autoCapitalize="words"
           />
 
+          <Text style={styles.requestAuthorityLabel}>Doriți să solicitați statutul de autoritate?</Text>
+          <Text style={styles.requestAuthorityDescription}>
+            Autoritățile pot crea rapoarte oficiale și au acces la funcții suplimentare.
+          </Text>
+          <View style={styles.requestAuthorityContainer}>
+            <ButtonGroup
+              buttons={REQUEST_AUTHORITY_OPTIONS.map(option => REQUEST_AUTHORITY_LABELS[option])}
+              selectedIndex={selectedRequestAuthorityIndex}
+              onPress={handleRequestAuthorityChange}
+              containerStyle={styles.requestAuthorityGroup}
+              selectedButtonStyle={styles.selectedRequestAuthority}
+              textStyle={styles.requestAuthorityText}
+            />
+          </View>
+
           <View style={styles.buttonContainer}>
             <Button
               title="Salvează modificările"
@@ -302,6 +332,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#2089dc',
   },
   bloodTypeText: {
+    fontSize: 14,
+  },
+  requestAuthorityLabel: {
+    fontSize: 16,
+    fontWeight: 'bold',
+    color: '#333',
+    marginBottom: 5,
+    marginLeft: 10,
+  },
+  requestAuthorityDescription: {
+    fontSize: 14,
+    color: '#666',
+    marginBottom: 10,
+    marginLeft: 10,
+    lineHeight: 18,
+  },
+  requestAuthorityContainer: {
+    marginBottom: 20,
+  },
+  requestAuthorityGroup: {
+    borderRadius: 8,
+  },
+  selectedRequestAuthority: {
+    backgroundColor: '#2089dc',
+  },
+  requestAuthorityText: {
     fontSize: 14,
   },
   buttonContainer: {

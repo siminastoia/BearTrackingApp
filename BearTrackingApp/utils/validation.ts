@@ -1,4 +1,4 @@
-import { BloodType, BLOOD_TYPES } from '../types/profile';
+import { BloodType, BLOOD_TYPES, RequestAuthority, REQUEST_AUTHORITY_OPTIONS } from '../types/profile';
 
 export interface ValidationResult {
   isValid: boolean;
@@ -97,6 +97,24 @@ export class ValidationUtils {
 
     if (emergencyContact.trim().length > 100) {
       return { isValid: false, error: 'Numele persoanei de contact nu poate depăși 100 de caractere' };
+    }
+
+    return { isValid: true };
+  }
+
+  /**
+   * Validează cererea de autoritate
+   */
+  static validateRequestAuthority(requestAuthority: string): ValidationResult {
+    if (!requestAuthority || requestAuthority.trim().length === 0) {
+      return { isValid: false, error: 'Cererea de autoritate este obligatorie' };
+    }
+
+    if (!REQUEST_AUTHORITY_OPTIONS.includes(requestAuthority as RequestAuthority)) {
+      return { 
+        isValid: false, 
+        error: `Cererea de autoritate trebuie să fie una dintre: ${REQUEST_AUTHORITY_OPTIONS.join(', ')}` 
+      };
     }
 
     return { isValid: true };

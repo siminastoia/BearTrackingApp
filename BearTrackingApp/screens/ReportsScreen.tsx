@@ -47,7 +47,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
     clearError,
   } = useReportContext();
   
-  const { canViewReports } = useRoleAccess();
+  const { canViewOfficialReports } = useRoleAccess();
 
   useEffect(() => {
     loadReports();
@@ -68,7 +68,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
 
   const loadReports = async () => {
     await getUserReports();
-    if (canViewReports) {
+    if (canViewOfficialReports) {
       if (selectedDateFilter === 'all') {
         await getAllReports();
       } else {
@@ -82,17 +82,17 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
     const filteredUser = DateUtils.filterReportsByDateRange(userReports, selectedDateFilter);
     setFilteredUserReports(filteredUser);
 
-    // Filtrează toate rapoartele (pentru admini)
+    // Filtrează toate rapoartele (pentru authority)
     const filteredAll = DateUtils.filterReportsByDateRange(allReports, selectedDateFilter);
     setFilteredAllReports(filteredAll);
   };
 
   const handleDateFilterChange = (newFilter: DateFilterType) => {
     setSelectedDateFilter(newFilter);
-    // Reîncarcă rapoartele cu noul filtru pentru admini
-    if (canViewReports && newFilter !== 'all') {
+    // Reîncarcă rapoartele cu noul filtru pentru authority
+    if (canViewOfficialReports && newFilter !== 'all') {
       getAllReportsWithDateFilter(newFilter);
-    } else if (canViewReports && newFilter === 'all') {
+    } else if (canViewOfficialReports && newFilter === 'all') {
       getAllReports();
     }
   };
@@ -321,7 +321,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
           titleStyle={[styles.tabTitle, activeTab === 0 && styles.activeTabTitle]}
           containerStyle={[styles.tabContainer, activeTab === 0 && styles.activeTabContainer]}
         />
-        {canViewReports && (
+        {canViewOfficialReports && (
           <Tab.Item
             title="Toate rapoartele"
             titleStyle={[styles.tabTitle, activeTab === 1 && styles.activeTabTitle]}
@@ -343,7 +343,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
             {renderUserReportsTab()}
           </View>
         )}
-        {canViewReports && activeTab === 1 && (
+        {canViewOfficialReports && activeTab === 1 && (
           <View style={styles.tabViewItem}>
             {renderAllReportsTab()}
           </View>

@@ -1,6 +1,8 @@
 export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-';
 
-export type UserRole = 'user' | 'admin' | 'superadmin';
+export type UserRole = 'basic' | 'authority';
+
+export type RequestAuthority = 'Da' | 'Nu';
 
 export interface Profile {
   id: string;
@@ -9,6 +11,7 @@ export interface Profile {
   blood_type: BloodType;
   emergency_contact: string;
   role: UserRole;
+  request_authority: RequestAuthority;
   created_at: string;
   updated_at: string;
 }
@@ -18,15 +21,22 @@ export interface ProfileFormData {
   phone: string;
   blood_type: BloodType;
   emergency_contact: string;
-  role?: UserRole; // Optional in form data, defaults to 'user'
+  role?: UserRole; // Optional in form data, defaults to 'basic'
+  request_authority?: RequestAuthority; // Optional in form data, defaults to 'Nu'
 }
 
 export const BLOOD_TYPES: BloodType[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-export const USER_ROLES: UserRole[] = ['user', 'admin', 'superadmin'];
+export const USER_ROLES: UserRole[] = ['basic', 'authority'];
 
 export const ROLE_LABELS: Record<UserRole, string> = {
-  user: 'Utilizator',
-  admin: 'Administrator',
-  superadmin: 'Super Administrator'
+  basic: 'Utilizator de bază',
+  authority: 'Autoritate'
+};
+
+export const REQUEST_AUTHORITY_OPTIONS: RequestAuthority[] = ['Nu', 'Da'];
+
+export const REQUEST_AUTHORITY_LABELS: Record<RequestAuthority, string> = {
+  Nu: 'Nu',
+  Da: 'Da'
 };

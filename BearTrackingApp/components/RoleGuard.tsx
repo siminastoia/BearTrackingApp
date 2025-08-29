@@ -46,29 +46,29 @@ export const RoleGuard: React.FC<RoleGuardProps> = ({
 };
 
 // Componente specializate pentru roluri specifice
-export const AdminOnly: React.FC<{ children: React.ReactNode; fallback?: React.ReactNode }> = ({ 
+export const AuthorityOnly: React.FC<{ children: React.ReactNode; fallback?: React.ReactNode }> = ({ 
   children, 
   fallback = null 
 }) => (
-  <RoleGuard requiredRoleOrHigher="admin" fallback={fallback}>
+  <RoleGuard requiredRole="authority" fallback={fallback}>
     {children}
   </RoleGuard>
 );
 
+export const BasicOnly: React.FC<{ children: React.ReactNode; fallback?: React.ReactNode }> = ({ 
+  children, 
+  fallback = null 
+}) => (
+  <RoleGuard requiredRole="basic" fallback={fallback}>
+    {children}
+  </RoleGuard>
+);
+
+// Păstrăm SuperAdminOnly pentru compatibilitate, dar va returna întotdeauna fallback
+// deoarece rolul 'superadmin' nu mai există în schema actuală
 export const SuperAdminOnly: React.FC<{ children: React.ReactNode; fallback?: React.ReactNode }> = ({ 
   children, 
   fallback = null 
 }) => (
-  <RoleGuard requiredRole="superadmin" fallback={fallback}>
-    {children}
-  </RoleGuard>
-);
-
-export const UserOnly: React.FC<{ children: React.ReactNode; fallback?: React.ReactNode }> = ({ 
-  children, 
-  fallback = null 
-}) => (
-  <RoleGuard requiredRole="user" fallback={fallback}>
-    {children}
-  </RoleGuard>
+  <>{fallback}</>
 );
