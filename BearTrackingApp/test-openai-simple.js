@@ -5,8 +5,8 @@
 
 const OpenAI = require('openai');
 
-// Configurare
-const API_KEY = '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';
+// Configuration - Replace with your actual API key
+const API_KEY = 'your-openai-api-key-here';
 const MODEL = 'gpt-4o-mini';
 
 const SYSTEM_PROMPT = `Ești un asistent AI specializat în siguranța întâlnirilor cu animale sălbatice, în special urși, în România. 
