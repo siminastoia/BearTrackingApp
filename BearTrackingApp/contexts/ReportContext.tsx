@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
-import { BearReport, BearReportFormData, BearReportWithUserInfo } from '../types/report';
+import { BearReport, BearReportFormData, BearReportWithUserInfo, ReportStatus } from '../types/report';
 import { LocationCoordinates } from '../types/location';
 import { ReportService } from '../services/reportService';
 import { useAuth } from './AuthContext';
@@ -18,6 +18,7 @@ interface ReportContextType {
   getUserReports: () => Promise<void>;
   getAllReports: () => Promise<void>;
   updateBearReport: (reportId: string, updates: Partial<BearReportFormData>) => Promise<{ success: boolean; error?: string }>;
+  updateReportStatus: (reportId: string, newStatus: ReportStatus) => Promise<{ success: boolean; error?: string }>;
   deleteBearReport: (reportId: string) => Promise<{ success: boolean; error?: string }>;
   getNearbyReports: (coordinates: LocationCoordinates, radiusKm?: number) => Promise<BearReport[]>;
   getNearbyReportsWithDateFilter: (coordinates: LocationCoordinates, radiusKm?: number, dateFilter?: DateFilterType) => Promise<BearReport[]>;
@@ -283,6 +284,60 @@ export const ReportProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     }
   }, [user?.id]);
 
+  const updateReportStatus = useCallback(async (
+    reportId: string,
+    newStatus: ReportStatus
+  ): Promise<{ success: boolean; error?: string }> => {
+    if (!user?.id) {
+      return { success: false, error: 'Utilizator neautentificat' };
+    }
+
+    setLoading(true);
+    setError(null);
+
+    try {
+      const { data, error } = await ReportService.updateReportStatus(
+        reportId,
+        newStatus,
+        user.id
+      );
+
+      if (error) {
+        const errorMessage = error.message || 'Eroare la actualizarea statusului raportului';
+        setError(errorMessage);
+        return { success: false, error: errorMessage };
+      }
+
+      if (data) {
+        // Actualizăm raportul în lista de rapoarte ale utilizatorului
+        setUserReports(prev => 
+          prev.map(report => 
+            report.id === reportId 
+              ? { ...report, status: newStatus }
+              : report
+          )
+        );
+
+        // Actualizăm raportul în lista tuturor rapoartelor
+        setAllReports(prev => 
+          prev.map(report => 
+            report.id === reportId 
+              ? { ...report, status: newStatus }
+              : report
+          )
+        );
+      }
+
+      return { success: true };
+    } catch (error) {
+      const errorMessage = 'Eroare neașteptată la actualizarea statusului raportului';
+      setError(errorMessage);
+      return { success: false, error: errorMessage };
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.id]);
+
   const refreshReports = useCallback(async (): Promise<void> => {
     await getUserReports();
   }, [getUserReports]);
@@ -296,6 +351,7 @@ export const ReportProvider: React.FC<{ children: React.ReactNode }> = ({ childr
     getUserReports,
     getAllReports,
     updateBearReport,
+    updateReportStatus,
     deleteBearReport,
     getNearbyReports,
     getNearbyReportsWithDateFilter,

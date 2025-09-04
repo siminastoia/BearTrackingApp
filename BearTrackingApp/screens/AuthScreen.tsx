@@ -67,7 +67,7 @@ export const AuthScreen: React.FC = () => {
           text: 'Bear Tracking App',
           style: { color: '#fff', fontSize: 20, fontWeight: 'bold' }
         }}
-        backgroundColor="#2089dc"
+        backgroundColor="#666600"
       />
       
       <ScrollView contentContainerStyle={styles.scrollContainer}>
@@ -151,7 +151,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   authButton: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
     borderRadius: 8,
     paddingVertical: 12,
     marginTop: 10,
@@ -164,7 +164,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
   },
   switchButtonText: {
-    color: '#2089dc',
+    color: '#666600',
     fontSize: 14,
   },
 });

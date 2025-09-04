@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -7,6 +7,7 @@ import {
   Alert,
   StyleSheet,
   ActivityIndicator,
+  ScrollView,
 } from 'react-native';
 import * as Location from 'expo-location';
 import * as SMS from 'expo-sms';
@@ -23,11 +24,20 @@ interface ProfilePII {
 interface ReportFormProps {
   prefillBehavior?: string;
   profilePII?: ProfilePII;
+  onReportSubmitted?: () => void;
 }
 
-const BEHAVIOR_OPTIONS = ['calm', 'în căutare de hrană', 'cu pui', 'agresiv'];
+const BEHAVIOR_OPTIONS = [
+  { key: 'calm', label: '🟢 Calm', color: '#34C759' },
+  { key: 'în căutare de hrană', label: '🟡 În căutare de hrană', color: '#FF9500' },
+  { key: 'cu pui', label: '🔴 Cu pui', color: '#FF3B30' },
+  { key: 'agresiv', label: '🚨 Agresiv', color: '#FF0000' },
+];
 
 export async function submitReport(observed_behavior: string, notes?: string): Promise<void> {
+  // Initialize SQLite database
+  await openDB();
+  
   // Get current location
   const { status } = await Location.requestForegroundPermissionsAsync();
   if (status !== 'granted') {
@@ -125,9 +135,9 @@ export async function submitReport(observed_behavior: string, notes?: string): P
           minute: '2-digit'
         });
 
-        const bloodTypeText = profilePII.blood_type ? profilePII.blood_type : 'N/A';
+        const bloodTypeText = profilePII.blood_type ? profilePII.blood_type : '0+';
         
-        const smsMessage = `ALERTĂ URS\nCoord: ${location.coords.latitude},${location.coords.longitude}\nComportament: ${finalBehavior}\nNume: ${profilePII.full_name} | Grupă: ${bloodTypeText}\nTelefon: ${profilePII.phone}\nOra: ${localTime}`;
+        const smsMessage = `ALERTĂ URS\nCoord: ${location.coords.latitude}, ${location.coords.longitude}\nComportament: ${finalBehavior}\nNume: ${profilePII.full_name} | Grupă: ${bloodTypeText}\nTelefon: ${profilePII.phone}\nOra: ${localTime}`;
 
         try {
           await SMS.sendSMSAsync([emergencyNumber], smsMessage);
@@ -140,10 +150,24 @@ export async function submitReport(observed_behavior: string, notes?: string): P
   }
 }
 
-const ReportForm: React.FC<ReportFormProps> = ({ prefillBehavior, profilePII }) => {
+const ReportForm: React.FC<ReportFormProps> = ({ 
+  prefillBehavior, 
+  profilePII, 
+  onReportSubmitted 
+}) => {
   const [selectedBehavior, setSelectedBehavior] = useState<string>(prefillBehavior || '');
   const [notes, setNotes] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
+
+  useEffect(() => {
+    // Monitor network connectivity
+    const unsubscribe = NetInfo.addEventListener(state => {
+      setIsOnline(Boolean(state.isConnected && state.isInternetReachable));
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   const handleSubmit = async () => {
     if (!selectedBehavior.trim()) {
@@ -158,17 +182,23 @@ const ReportForm: React.FC<ReportFormProps> = ({ prefillBehavior, profilePII }) 
       
       // Check if we're online to show appropriate success message
       const netInfo = await NetInfo.fetch();
-      const isOnline = netInfo.isConnected && netInfo.isInternetReachable;
+      const currentlyOnline = netInfo.isConnected && netInfo.isInternetReachable;
       
-      if (isOnline) {
+      if (currentlyOnline) {
         Alert.alert('Succes', 'Raportul a fost trimis cu succes!');
       } else {
-        Alert.alert('Salvat local', 'Raportul a fost salvat local și va fi sincronizat când vei avea conexiune la internet. SMS-ul a fost trimis către serviciile de urgență.');
+        Alert.alert(
+          'Salvat local', 
+          'Raportul a fost salvat local și va fi sincronizat când vei avea conexiune la internet. SMS-ul a fost trimis către serviciile de urgență.'
+        );
       }
       
       // Reset form
       setSelectedBehavior(prefillBehavior || '');
       setNotes('');
+      
+      // Notify parent component
+      onReportSubmitted?.();
     } catch (error) {
       Alert.alert('Eroare', error instanceof Error ? error.message : 'A apărut o eroare neașteptată');
     } finally {
@@ -176,27 +206,41 @@ const ReportForm: React.FC<ReportFormProps> = ({ prefillBehavior, profilePII }) 
     }
   };
 
+  const getBehaviorOption = (behaviorKey: string) => {
+    return BEHAVIOR_OPTIONS.find(option => option.key === behaviorKey) || BEHAVIOR_OPTIONS[0];
+  };
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Raportează observarea ursului</Text>
+    <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+      <View style={styles.header}>
+        <Text style={styles.title}>🐻 Raportează observarea ursului</Text>
+        <View style={[styles.statusIndicator, isOnline ? styles.online : styles.offline]}>
+          <Text style={styles.statusText}>
+            {isOnline ? '🟢 Online' : '🔴 Offline'}
+          </Text>
+        </View>
+      </View>
       
       <Text style={styles.label}>Comportament observat *</Text>
       <View style={styles.behaviorContainer}>
-        {BEHAVIOR_OPTIONS.map((behavior) => (
+        {BEHAVIOR_OPTIONS.map((option) => (
           <TouchableOpacity
-            key={behavior}
+            key={option.key}
             style={[
               styles.behaviorButton,
-              selectedBehavior === behavior && styles.selectedBehaviorButton
+              selectedBehavior === option.key && [
+                styles.selectedBehaviorButton,
+                { backgroundColor: option.color }
+              ]
             ]}
-            onPress={() => setSelectedBehavior(behavior)}
+            onPress={() => setSelectedBehavior(option.key)}
             disabled={loading}
           >
             <Text style={[
               styles.behaviorButtonText,
-              selectedBehavior === behavior && styles.selectedBehaviorButtonText
+              selectedBehavior === option.key && styles.selectedBehaviorButtonText
             ]}>
-              {behavior}
+              {option.label}
             </Text>
           </TouchableOpacity>
         ))}
@@ -213,33 +257,73 @@ const ReportForm: React.FC<ReportFormProps> = ({ prefillBehavior, profilePII }) 
         maxLength={200}
         editable={!loading}
       />
+      <Text style={styles.characterCount}>{notes.length}/200</Text>
 
       <TouchableOpacity
-        style={[styles.submitButton, loading && styles.disabledButton]}
+        style={[
+          styles.submitButton,
+          loading && styles.disabledButton,
+          !selectedBehavior.trim() && styles.disabledButton
+        ]}
         onPress={handleSubmit}
         disabled={loading || !selectedBehavior.trim()}
       >
         {loading ? (
-          <ActivityIndicator color="#fff" />
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator color="#fff" />
+            <Text style={styles.loadingText}>Se trimite...</Text>
+          </View>
         ) : (
-          <Text style={styles.submitButtonText}>Trimite raport</Text>
+          <Text style={styles.submitButtonText}>
+            {isOnline ? '📤 Trimite raport' : '📱 Trimite SMS + Salvează local'}
+          </Text>
         )}
       </TouchableOpacity>
-    </View>
+
+      {!isOnline && (
+        <View style={styles.offlineNotice}>
+          <Text style={styles.offlineNoticeText}>
+            ⚠️ Fără conexiune internet. Raportul va fi trimis prin SMS și salvat local pentru sincronizare ulterioară.
+          </Text>
+        </View>
+      )}
+    </ScrollView>
   );
 };
 
 const styles = StyleSheet.create({
   container: {
+    flex: 1,
     padding: 20,
     backgroundColor: '#fff',
+  },
+  header: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 20,
   },
   title: {
     fontSize: 20,
     fontWeight: 'bold',
-    marginBottom: 20,
-    textAlign: 'center',
     color: '#333',
+    flex: 1,
+  },
+  statusIndicator: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 15,
+    marginLeft: 10,
+  },
+  online: {
+    backgroundColor: '#E8F5E8',
+  },
+  offline: {
+    backgroundColor: '#FFE8E8',
+  },
+  statusText: {
+    fontSize: 12,
+    fontWeight: '600',
   },
   label: {
     fontSize: 16,
@@ -255,23 +339,25 @@ const styles = StyleSheet.create({
   },
   behaviorButton: {
     paddingHorizontal: 15,
-    paddingVertical: 10,
-    borderRadius: 20,
-    borderWidth: 1,
+    paddingVertical: 12,
+    borderRadius: 25,
+    borderWidth: 2,
     borderColor: '#ddd',
     backgroundColor: '#f9f9f9',
+    minWidth: 120,
+    alignItems: 'center',
   },
   selectedBehaviorButton: {
-    backgroundColor: '#FF3B30',
-    borderColor: '#FF3B30',
+    borderColor: 'transparent',
   },
   behaviorButtonText: {
     fontSize: 14,
     color: '#333',
+    fontWeight: '500',
   },
   selectedBehaviorButtonText: {
     color: '#fff',
-    fontWeight: '600',
+    fontWeight: '700',
   },
   notesInput: {
     borderWidth: 1,
@@ -280,14 +366,22 @@ const styles = StyleSheet.create({
     padding: 12,
     fontSize: 16,
     textAlignVertical: 'top',
-    marginBottom: 20,
+    marginBottom: 5,
     minHeight: 80,
+    backgroundColor: '#fafafa',
+  },
+  characterCount: {
+    fontSize: 12,
+    color: '#666',
+    textAlign: 'right',
+    marginBottom: 20,
   },
   submitButton: {
     backgroundColor: '#FF3B30',
     paddingVertical: 15,
     borderRadius: 8,
     alignItems: 'center',
+    marginBottom: 15,
   },
   disabledButton: {
     backgroundColor: '#ccc',
@@ -296,6 +390,28 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 16,
     fontWeight: 'bold',
+  },
+  loadingContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  loadingText: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: 'bold',
+  },
+  offlineNotice: {
+    backgroundColor: '#FFF3CD',
+    padding: 15,
+    borderRadius: 8,
+    borderLeftWidth: 4,
+    borderLeftColor: '#FF9500',
+  },
+  offlineNoticeText: {
+    fontSize: 14,
+    color: '#856404',
+    lineHeight: 20,
   },
 });
 

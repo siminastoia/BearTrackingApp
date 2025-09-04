@@ -112,7 +112,7 @@ export const ProfileScreen: React.FC = () => {
           color: '#fff',
           onPress: handleSignOut
         }}
-        backgroundColor="#2089dc"
+        backgroundColor="#666600"
       />
 
       <ScrollView style={styles.content}>
@@ -146,7 +146,7 @@ export const ProfileScreen: React.FC = () => {
                   name: 'edit',
                   type: 'material',
                   size: 16,
-                  color: '#2089dc',
+                  color: '#666600',
                 }}
               />
             </View>
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   avatar: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
     marginRight: 15,
   },
   welcomeText: {
@@ -372,13 +372,13 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   editButton: {
-    borderColor: '#2089dc',
+    borderColor: '#666600',
     borderRadius: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
   editButtonText: {
-    color: '#2089dc',
+    color: '#666600',
     fontSize: 12,
     marginLeft: 4,
   },

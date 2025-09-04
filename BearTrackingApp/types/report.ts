@@ -1,3 +1,5 @@
+export type ReportStatus = 'new' | 'in progress' | 'closed';
+
 export interface BearReport {
   id: string;
   user_id: string;
@@ -8,6 +10,7 @@ export interface BearReport {
   blood_type?: string;
   observed_behavior?: string;
   report_time: string;
+  status: ReportStatus;
   created_at: string;
   updated_at: string;
 }
@@ -34,3 +37,23 @@ export const BEAR_BEHAVIORS = [
 ];
 
 export type BearBehavior = typeof BEAR_BEHAVIORS[number];
+
+export const REPORT_STATUSES: ReportStatus[] = ['new', 'in progress', 'closed'];
+
+export const REPORT_STATUS_LABELS: Record<ReportStatus, string> = {
+  new: 'Nou',
+  'in progress': 'În progres',
+  closed: 'Închis'
+};
+
+export const REPORT_STATUS_COLORS: Record<ReportStatus, string> = {
+  new: '#FF9500',
+  'in progress': '#007AFF',
+  closed: '#34C759'
+};
+
+export const REPORT_STATUS_ICONS: Record<ReportStatus, string> = {
+  new: 'alert-circle',
+  'in progress': 'time',
+  closed: 'checkmark-circle'
+};

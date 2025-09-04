@@ -216,14 +216,14 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
   }, [fetchPublicReports]);
 
   // Helper pentru culoarea pin-ului bazată pe status (pentru viitor)
-  const statusToPinColor = useCallback((status: 'new' | 'in_progress' | 'resolved') => {
+  const statusToPinColor = useCallback((status: 'new' | 'in progress' | 'closed') => {
     switch (status) {
       case 'new':
         return '#FF3B30'; // Roșu pentru nou
-      case 'in_progress':
+      case 'in progress':
         return '#FF9500'; // Portocaliu pentru în progres
-      case 'resolved':
-        return '#34C759'; // Verde pentru rezolvat
+      case 'closed':
+        return '#34C759'; // Verde pentru închis
       default:
         return '#FF3B30'; // Default roșu
     }
@@ -367,7 +367,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
           <RefreshControl
             refreshing={refreshing}
             onRefresh={onRefresh}
-            tintColor="#007AFF"
+            tintColor="#CC6600"
           />
         }
       >
@@ -451,7 +451,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
                 color: '#fff',
                 onPress: onBack
               }}
-              backgroundColor="#2089dc"
+              backgroundColor="#666600"
             />
           )}
           
@@ -477,7 +477,7 @@ export const MapScreen: React.FC<MapScreenProps> = ({ onBack }) => {
               color: '#fff',
               onPress: onBack
             }}
-            backgroundColor="#2089dc"
+            backgroundColor="#666600"
           />
         )}
         
@@ -646,22 +646,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   primaryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#999900',
   },
   successButton: {
-    backgroundColor: '#30D158',
+    backgroundColor: '#999900',
   },
   dangerButton: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#999900',
   },
   warningButton: {
-    backgroundColor: '#FF9500',
+    backgroundColor: '#999900',
   },
   reportButton: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#CC6600',
   },
   infoButton: {
-    backgroundColor: '#5856D6',
+    backgroundColor: '#999900',
   },
   disabledButton: {
     backgroundColor: '#ccc',
@@ -677,7 +677,7 @@ const styles = StyleSheet.create({
     width: 56,
     height: 56,
     borderRadius: 28,
-    backgroundColor: '#007AFF',
+    backgroundColor: '#999900',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -700,7 +700,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#CC6600',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#000',
@@ -720,7 +720,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 20,
     left: 20,
-    backgroundColor: 'rgba(0, 122, 255, 0.9)',
+    backgroundColor: 'rgba(153, 153, 0, 0.9)',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   retryButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: '#999900',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 6,

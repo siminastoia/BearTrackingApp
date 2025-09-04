@@ -185,7 +185,7 @@ export const ProfileEditScreen: React.FC<ProfileEditScreenProps> = ({ onBack }) 
           color: '#fff',
           onPress: handleCancel
         }}
-        backgroundColor="#2089dc"
+        backgroundColor="#666600"
       />
       
       <ScrollView contentContainerStyle={styles.scrollContainer}>
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   selectedBloodType: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
   },
   bloodTypeText: {
     fontSize: 14,
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   selectedRequestAuthority: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
   },
   requestAuthorityText: {
     fontSize: 14,
@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   submitButton: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
     borderRadius: 8,
     paddingVertical: 12,
     marginBottom: 10,

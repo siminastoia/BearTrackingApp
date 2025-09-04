@@ -5,22 +5,57 @@ import { HomeScreen } from './HomeScreen';
 import { MapScreen } from './MapScreen';
 import { ReportsScreen } from './ReportsScreen';
 import { ProfileScreen } from './ProfileScreen';
+import { AIAssistantScreen } from './AIAssistantScreen';
+import { CreateAnnouncementScreen } from './CreateAnnouncementScreen';
 
 export const MainScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('home');
+  const [showCreateAnnouncement, setShowCreateAnnouncement] = useState(false);
+
+  const handleNavigateToCreateAnnouncement = () => {
+    setShowCreateAnnouncement(true);
+  };
+
+  const handleBackFromCreateAnnouncement = () => {
+    setShowCreateAnnouncement(false);
+  };
+
+  const handleAnnouncementCreated = () => {
+    // Anunțul a fost creat cu succes, nu e nevoie de acțiuni suplimentare
+    // HomeScreen se va actualiza automat prin real-time subscription
+  };
 
   const renderActiveScreen = () => {
+    if (showCreateAnnouncement) {
+      return (
+        <CreateAnnouncementScreen
+          onBack={handleBackFromCreateAnnouncement}
+          onAnnouncementCreated={handleAnnouncementCreated}
+        />
+      );
+    }
+
     switch (activeTab) {
       case 'home':
-        return <HomeScreen />;
+        return (
+          <HomeScreen 
+            onNavigateToCreateAnnouncement={handleNavigateToCreateAnnouncement}
+          />
+        );
       case 'map':
         return <MapScreen onBack={() => setActiveTab('home')} />;
+      case 'chat':
+        return <AIAssistantScreen onBack={() => setActiveTab('home')} />;
       case 'reports':
         return <ReportsScreen onBack={() => setActiveTab('home')} />;
       case 'profile':
         return <ProfileScreen />;
       default:
-        return <HomeScreen />;
+        return (
+          <HomeScreen 
+            onNavigateToCreateAnnouncement={handleNavigateToCreateAnnouncement}
+          />
+        );
     }
   };
 
@@ -29,10 +64,12 @@ export const MainScreen: React.FC = () => {
       <View style={styles.content}>
         {renderActiveScreen()}
       </View>
-      <BottomTabNavigation
-        activeTab={activeTab}
-        onTabPress={setActiveTab}
-      />
+      {!showCreateAnnouncement && (
+        <BottomTabNavigation
+          activeTab={activeTab}
+          onTabPress={setActiveTab}
+        />
+      )}
     </View>
   );
 };

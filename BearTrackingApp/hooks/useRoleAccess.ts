@@ -19,8 +19,9 @@ export const useRoleAccess = () => {
     hasRoleOrHigher: (role: UserRole) => hasRoleOrHigher(role),
     
     // Verificări pentru funcționalități specifice
-    canCreateReports: userRole === 'authority',
-    canViewOfficialReports: userRole === 'authority',
+    canCreateReports: true, // Toți utilizatorii pot crea rapoarte
+    canViewOfficialReports: true, // Toți utilizatorii pot vedea toate rapoartele
+    canViewAllReports: true, // Toți utilizatorii pot vedea toate rapoartele
     canManageUsers: false, // Nu avem admin în schema actuală
     canManageRoles: false, // Nu avem superadmin în schema actuală
   };

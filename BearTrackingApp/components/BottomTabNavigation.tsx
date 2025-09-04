@@ -3,7 +3,7 @@ import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Text, Icon } from 'react-native-elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-export type TabType = 'home' | 'map' | 'reports' | 'profile';
+export type TabType = 'home' | 'map' | 'chat' | 'reports' | 'profile';
 
 interface Tab {
   key: TabType;
@@ -28,6 +28,12 @@ const tabs: Tab[] = [
     key: 'map',
     title: 'Hartă',
     icon: 'map',
+    iconType: 'material',
+  },
+  {
+    key: 'chat',
+    title: 'Asistenta',
+    icon: 'chat',
     iconType: 'material',
   },
   {
@@ -65,12 +71,12 @@ export const BottomTabNavigation: React.FC<BottomTabNavigationProps> = ({
               name={tab.icon}
               type={tab.iconType}
               size={24}
-              color={isActive ? '#2089dc' : '#666'}
+              color={isActive ? '#666600' : '#666'}
             />
             <Text
               style={[
                 styles.tabText,
-                { color: isActive ? '#2089dc' : '#666' }
+                { color: isActive ? '#666600' : '#666' }
               ]}
             >
               {tab.title}

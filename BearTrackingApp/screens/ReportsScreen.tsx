@@ -5,28 +5,34 @@ import {
   ScrollView,
   Alert,
   RefreshControl,
+  TouchableOpacity,
+  FlatList,
+  Dimensions,
+  TextInput,
 } from 'react-native';
 import {
   Header,
   Text,
-  Card,
   ListItem,
   Button,
   Tab,
-  TabView,
+  Badge,
 } from 'react-native-elements';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useReportContext } from '../contexts/ReportContext';
 import { useRoleAccess } from '../hooks/useRoleAccess';
-import { BearReport, BearReportWithUserInfo } from '../types/report';
+import { BearReport, BearReportWithUserInfo, ReportStatus } from '../types/report';
 import { LocationUtils } from '../utils/locationUtils';
 import { ReportDateFilter } from '../components/ReportDateFilter';
+import { ReportStatusDropdown } from '../components/ReportStatusDropdown';
 import { DateFilterType, DateUtils } from '../utils/dateUtils';
 
 interface ReportsScreenProps {
   onBack?: () => void;
 }
+
+const { width } = Dimensions.get('window');
 
 export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
   const [activeTab, setActiveTab] = useState(0);
@@ -34,6 +40,8 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
   const [selectedDateFilter, setSelectedDateFilter] = useState<DateFilterType>('all');
   const [filteredUserReports, setFilteredUserReports] = useState<BearReport[]>([]);
   const [filteredAllReports, setFilteredAllReports] = useState<BearReportWithUserInfo[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<'card' | 'list'>('card');
   
   const {
     userReports,
@@ -43,11 +51,13 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
     getUserReports,
     getAllReports,
     getAllReportsWithDateFilter,
+    updateReportStatus,
     deleteBearReport,
     clearError,
   } = useReportContext();
   
-  const { canViewOfficialReports } = useRoleAccess();
+  // Toți utilizatorii pot vedea toate rapoartele acum
+  const { userRole } = useRoleAccess();
 
   useEffect(() => {
     loadReports();
@@ -63,36 +73,67 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
 
   // Actualizează rapoartele filtrate când se schimbă datele sau filtrul
   useEffect(() => {
-    applyDateFilter();
-  }, [userReports, allReports, selectedDateFilter]);
+    applyFilters();
+  }, [userReports, allReports, selectedDateFilter, searchQuery]);
+
+  // Toți utilizatorii au acces la toate rapoartele, nu mai este nevoie de resetare
 
   const loadReports = async () => {
     await getUserReports();
-    if (canViewOfficialReports) {
-      if (selectedDateFilter === 'all') {
-        await getAllReports();
-      } else {
-        await getAllReportsWithDateFilter(selectedDateFilter);
-      }
+    // Toți utilizatorii pot vedea toate rapoartele
+    if (selectedDateFilter === 'all') {
+      await getAllReports();
+    } else {
+      await getAllReportsWithDateFilter(selectedDateFilter);
     }
   };
 
-  const applyDateFilter = () => {
+  const applyFilters = () => {
     // Filtrează rapoartele utilizatorului
-    const filteredUser = DateUtils.filterReportsByDateRange(userReports, selectedDateFilter);
+    let filteredUser = DateUtils.filterReportsByDateRange(userReports, selectedDateFilter);
+    
+    // Aplică filtrul de căutare
+    if (searchQuery.trim()) {
+      filteredUser = filteredUser.filter(report => 
+        report.observed_behavior?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        report.user_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        LocationUtils.formatCoordinates({ latitude: report.latitude, longitude: report.longitude })
+          .toLowerCase().includes(searchQuery.toLowerCase())
+      );
+    }
+    
     setFilteredUserReports(filteredUser);
 
-    // Filtrează toate rapoartele (pentru authority)
-    const filteredAll = DateUtils.filterReportsByDateRange(allReports, selectedDateFilter);
+    // Filtrează toate rapoartele
+    let filteredAll = DateUtils.filterReportsByDateRange(allReports, selectedDateFilter);
+    
+    if (searchQuery.trim()) {
+      filteredAll = filteredAll.filter(report => {
+        // Căutare comună pentru toți utilizatorii
+        const commonSearch = 
+          report.observed_behavior?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          LocationUtils.formatCoordinates({ latitude: report.latitude, longitude: report.longitude })
+            .toLowerCase().includes(searchQuery.toLowerCase());
+        
+        // Căutare după informații personale doar pentru authority users
+        const personalSearch = userRole === 'authority' ? (
+          report.user_full_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          report.user_phone?.toLowerCase().includes(searchQuery.toLowerCase())
+        ) : false;
+        
+        return commonSearch || personalSearch;
+      });
+    }
+    
     setFilteredAllReports(filteredAll);
   };
 
   const handleDateFilterChange = (newFilter: DateFilterType) => {
     setSelectedDateFilter(newFilter);
-    // Reîncarcă rapoartele cu noul filtru pentru authority
-    if (canViewOfficialReports && newFilter !== 'all') {
+    // Reîncarcă rapoartele cu noul filtru pentru toți utilizatorii
+    if (newFilter !== 'all') {
       getAllReportsWithDateFilter(newFilter);
-    } else if (canViewOfficialReports && newFilter === 'all') {
+    } else {
       getAllReports();
     }
   };
@@ -125,6 +166,11 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
     );
   };
 
+  const handleStatusChange = async (reportId: string, newStatus: ReportStatus): Promise<boolean> => {
+    const result = await updateReportStatus(reportId, newStatus);
+    return result.success;
+  };
+
   const formatDate = (dateString: string) => {
     return DateUtils.formatRelativeDate(new Date(dateString));
   };
@@ -133,17 +179,48 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
     return LocationUtils.formatCoordinates({ latitude, longitude });
   };
 
-  const renderUserReport = (report: BearReport, index: number) => (
-    <View key={report.id} style={styles.reportCard}>
+  const getBehaviorColor = (behavior?: string) => {
+    if (!behavior) return '#666';
+    const lowerBehavior = behavior.toLowerCase();
+    if (lowerBehavior.includes('agresiv')) return '#FF0000';
+    if (lowerBehavior.includes('cu pui')) return '#666600';
+    if (lowerBehavior.includes('căutare') || lowerBehavior.includes('hrană')) return '#FF9500';
+    if (lowerBehavior.includes('calm')) return '#34C759';
+    return '#666';
+  };
+
+  const getBehaviorIcon = (behavior?: string) => {
+    if (!behavior) return 'help-circle';
+    const lowerBehavior = behavior.toLowerCase();
+    if (lowerBehavior.includes('agresiv')) return 'warning';
+    if (lowerBehavior.includes('cu pui')) return 'heart';
+    if (lowerBehavior.includes('căutare') || lowerBehavior.includes('hrană')) return 'restaurant';
+    if (lowerBehavior.includes('calm')) return 'checkmark-circle';
+    return 'information-circle';
+  };
+
+  const renderUserReportCard = (report: BearReport, index: number) => {
+    if (!report) return null;
+    
+    return (
+    <View style={styles.reportCard}>
       <View style={styles.reportHeader}>
         <View style={styles.reportHeaderLeft}>
-          <Ionicons name="location" size={20} color="#FF3B30" />
+          <Ionicons name="location" size={20} color="#666600" />
           <Text style={styles.reportTitle}>Raport #{index + 1}</Text>
+          {report.observed_behavior && (
+            <Badge
+              value={report.observed_behavior}
+              badgeStyle={[styles.behaviorBadge, { backgroundColor: getBehaviorColor(report.observed_behavior) }]}
+              textStyle={styles.behaviorBadgeText}
+            />
+          )}
         </View>
         <Text style={styles.reportDate}>{formatDate(report.report_time)}</Text>
       </View>
 
-      <ListItem containerStyle={styles.reportItem}>
+      <ListItem key={`user-location-${report.id}`} containerStyle={styles.reportItem}>
+        <Ionicons name="location-outline" size={16} color="#666" />
         <ListItem.Content>
           <ListItem.Title style={styles.itemTitle}>Locația</ListItem.Title>
           <ListItem.Subtitle style={styles.itemSubtitle}>
@@ -153,12 +230,41 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
       </ListItem>
 
       {report.observed_behavior && (
-        <ListItem containerStyle={styles.reportItem}>
+        <ListItem key={`user-behavior-${report.id}`} containerStyle={styles.reportItem}>
+          <Ionicons name={getBehaviorIcon(report.observed_behavior)} size={16} color={getBehaviorColor(report.observed_behavior)} />
           <ListItem.Content>
             <ListItem.Title style={styles.itemTitle}>Comportament observat</ListItem.Title>
-            <ListItem.Subtitle style={styles.itemSubtitle}>
+            <ListItem.Subtitle style={[styles.itemSubtitle, { color: getBehaviorColor(report.observed_behavior) }]}>
               {report.observed_behavior}
             </ListItem.Subtitle>
+          </ListItem.Content>
+        </ListItem>
+      )}
+
+      <ListItem key={`user-time-${report.id}`} containerStyle={styles.reportItem}>
+        <Ionicons name="time-outline" size={16} color="#666" />
+        <ListItem.Content>
+          <ListItem.Title style={styles.itemTitle}>Data raportului</ListItem.Title>
+          <ListItem.Subtitle style={styles.itemSubtitle}>
+            {new Date(report.report_time).toLocaleString('ro-RO')}
+          </ListItem.Subtitle>
+        </ListItem.Content>
+      </ListItem>
+
+      {/* Status dropdown - doar pentru utilizatori cu rol authority */}
+      {userRole === 'authority' && (
+        <ListItem key={`user-status-${report.id}`} containerStyle={styles.reportItem}>
+          <Ionicons name="flag-outline" size={16} color="#666" />
+          <ListItem.Content>
+            <ListItem.Title style={styles.itemTitle}>Status</ListItem.Title>
+            <View style={styles.statusDropdownContainer}>
+              <ReportStatusDropdown
+                currentStatus={report.status}
+                reportId={report.id}
+                onStatusChange={handleStatusChange}
+                disabled={false}
+              />
+            </View>
           </ListItem.Content>
         </ListItem>
       )}
@@ -178,48 +284,115 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
         />
       </View>
     </View>
-  );
+    );
+  };
 
-  const renderAllReport = (report: BearReportWithUserInfo, index: number) => (
-    <View key={report.id} style={styles.reportCard}>
+  const renderUserReportListItem = (report: BearReport, index: number) => {
+    if (!report) return null;
+    
+    return (
+    <TouchableOpacity key={report.id} style={styles.listItem}>
+      <View style={styles.listItemLeft}>
+        <View style={styles.listItemHeader}>
+          <Text style={styles.listItemTitle}>Raport #{index + 1}</Text>
+          <Text style={styles.listItemDate}>{formatDate(report.report_time)}</Text>
+        </View>
+        <Text style={styles.listItemLocation}>
+          📍 {formatCoordinates(report.latitude, report.longitude)}
+        </Text>
+        {report.observed_behavior && (
+          <View style={styles.listItemBehavior}>
+            <Ionicons 
+              name={getBehaviorIcon(report.observed_behavior)} 
+              size={14} 
+              color={getBehaviorColor(report.observed_behavior)} 
+            />
+            <Text style={[styles.listItemBehaviorText, { color: getBehaviorColor(report.observed_behavior) }]}>
+              {report.observed_behavior}
+            </Text>
+          </View>
+        )}
+        {/* Status pentru authority users */}
+        {userRole === 'authority' && (
+          <View style={styles.listItemStatus}>
+            <ReportStatusDropdown
+              currentStatus={report.status}
+              reportId={report.id}
+              onStatusChange={handleStatusChange}
+              disabled={false}
+            />
+          </View>
+        )}
+      </View>
+      <TouchableOpacity
+        style={styles.listItemAction}
+        onPress={() => handleDeleteReport(report.id)}
+      >
+        <Ionicons name="trash-outline" size={20} color="#666600" />
+      </TouchableOpacity>
+    </TouchableOpacity>
+    );
+  };
+
+  const renderAllReportCard = (report: BearReportWithUserInfo, index: number) => {
+    if (!report) return null;
+    
+    return (
+    <View style={styles.reportCard}>
       <View style={styles.reportHeader}>
         <View style={styles.reportHeaderLeft}>
-          <Ionicons name="location" size={20} color="#FF3B30" />
+          <Ionicons name="location" size={20} color="#666600" />
           <Text style={styles.reportTitle}>Raport #{index + 1}</Text>
+          {report.observed_behavior && (
+            <Badge
+              value={report.observed_behavior}
+              badgeStyle={[styles.behaviorBadge, { backgroundColor: getBehaviorColor(report.observed_behavior) }]}
+              textStyle={styles.behaviorBadgeText}
+            />
+          )}
         </View>
         <Text style={styles.reportDate}>{formatDate(report.report_time)}</Text>
       </View>
 
-      <ListItem containerStyle={styles.reportItem}>
-        <ListItem.Content>
-          <ListItem.Title style={styles.itemTitle}>Utilizator</ListItem.Title>
-          <ListItem.Subtitle style={styles.itemSubtitle}>
-            {report.user_full_name}
-          </ListItem.Subtitle>
-        </ListItem.Content>
-      </ListItem>
+      {/* Afișăm informațiile utilizatorului doar pentru authority users */}
+      {userRole === 'authority' && (
+        <>
+          <ListItem key={`all-user-${report.id}`} containerStyle={styles.reportItem}>
+            <Ionicons name="person-outline" size={16} color="#666" />
+            <ListItem.Content>
+              <ListItem.Title style={styles.itemTitle}>Utilizator</ListItem.Title>
+              <ListItem.Subtitle style={styles.itemSubtitle}>
+                {report.user_full_name}
+              </ListItem.Subtitle>
+            </ListItem.Content>
+          </ListItem>
 
-      <ListItem containerStyle={styles.reportItem}>
-        <ListItem.Content>
-          <ListItem.Title style={styles.itemTitle}>Telefon</ListItem.Title>
-          <ListItem.Subtitle style={styles.itemSubtitle}>
-            {report.user_phone}
-          </ListItem.Subtitle>
-        </ListItem.Content>
-      </ListItem>
+          <ListItem key={`all-phone-${report.id}`} containerStyle={styles.reportItem}>
+            <Ionicons name="call-outline" size={16} color="#666" />
+            <ListItem.Content>
+              <ListItem.Title style={styles.itemTitle}>Telefon</ListItem.Title>
+              <ListItem.Subtitle style={styles.itemSubtitle}>
+                {report.user_phone}
+              </ListItem.Subtitle>
+            </ListItem.Content>
+          </ListItem>
 
-      {report.user_blood_type && (
-        <ListItem containerStyle={styles.reportItem}>
-          <ListItem.Content>
-            <ListItem.Title style={styles.itemTitle}>Grupa sanguină</ListItem.Title>
-            <ListItem.Subtitle style={styles.itemSubtitle}>
-              {report.user_blood_type}
-            </ListItem.Subtitle>
-          </ListItem.Content>
-        </ListItem>
+          {report.user_blood_type && (
+            <ListItem key={`all-blood-${report.id}`} containerStyle={styles.reportItem}>
+              <Ionicons name="medical-outline" size={16} color="#666" />
+              <ListItem.Content>
+                <ListItem.Title style={styles.itemTitle}>Grupa sanguină</ListItem.Title>
+                <ListItem.Subtitle style={styles.itemSubtitle}>
+                  {report.user_blood_type}
+                </ListItem.Subtitle>
+              </ListItem.Content>
+            </ListItem>
+          )}
+        </>
       )}
 
-      <ListItem containerStyle={styles.reportItem}>
+      <ListItem key={`all-location-${report.id}`} containerStyle={styles.reportItem}>
+        <Ionicons name="location-outline" size={16} color="#666" />
         <ListItem.Content>
           <ListItem.Title style={styles.itemTitle}>Locația</ListItem.Title>
           <ListItem.Subtitle style={styles.itemSubtitle}>
@@ -229,69 +402,218 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
       </ListItem>
 
       {report.observed_behavior && (
-        <ListItem containerStyle={styles.reportItem}>
+        <ListItem key={`all-behavior-${report.id}`} containerStyle={styles.reportItem}>
+          <Ionicons name={getBehaviorIcon(report.observed_behavior)} size={16} color={getBehaviorColor(report.observed_behavior)} />
           <ListItem.Content>
             <ListItem.Title style={styles.itemTitle}>Comportament observat</ListItem.Title>
-            <ListItem.Subtitle style={styles.itemSubtitle}>
+            <ListItem.Subtitle style={[styles.itemSubtitle, { color: getBehaviorColor(report.observed_behavior) }]}>
               {report.observed_behavior}
             </ListItem.Subtitle>
           </ListItem.Content>
         </ListItem>
       )}
+
+      <ListItem key={`all-time-${report.id}`} containerStyle={styles.reportItem}>
+        <Ionicons name="time-outline" size={16} color="#666" />
+        <ListItem.Content>
+          <ListItem.Title style={styles.itemTitle}>Data raportului</ListItem.Title>
+          <ListItem.Subtitle style={styles.itemSubtitle}>
+            {new Date(report.report_time).toLocaleString('ro-RO')}
+          </ListItem.Subtitle>
+        </ListItem.Content>
+      </ListItem>
+
+      {/* Status dropdown - doar pentru utilizatori cu rol authority */}
+      {userRole === 'authority' && (
+        <ListItem key={`all-status-${report.id}`} containerStyle={styles.reportItem}>
+          <Ionicons name="flag-outline" size={16} color="#666" />
+          <ListItem.Content>
+            <ListItem.Title style={styles.itemTitle}>Status</ListItem.Title>
+            <View style={styles.statusDropdownContainer}>
+              <ReportStatusDropdown
+                currentStatus={report.status}
+                reportId={report.id}
+                onStatusChange={handleStatusChange}
+                disabled={false}
+              />
+            </View>
+          </ListItem.Content>
+        </ListItem>
+      )}
     </View>
-  );
+    );
+  };
 
-  const renderUserReportsTab = () => (
-    <ScrollView
-      style={styles.tabContent}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-      }
-    >
-      {filteredUserReports.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyContainer}>
-            <Ionicons name="document-text-outline" size={64} color="#ccc" />
-            <Text style={styles.emptyTitle}>Niciun raport</Text>
-            <Text style={styles.emptySubtitle}>
-              {selectedDateFilter === 'all' 
-                ? 'Nu ai făcut încă niciun raport de observare a urșilor.'
-                : `Nu ai rapoarte pentru perioada: ${DateUtils.getFilterLabel(selectedDateFilter)}.`
-              }
+  const renderAllReportListItem = (report: BearReportWithUserInfo, index: number) => {
+    if (!report) return null;
+    
+    return (
+    <TouchableOpacity key={report.id} style={styles.listItem}>
+      <View style={styles.listItemLeft}>
+        <View style={styles.listItemHeader}>
+          <Text style={styles.listItemTitle}>Raport #{index + 1}</Text>
+          <Text style={styles.listItemDate}>{formatDate(report.report_time)}</Text>
+        </View>
+        {/* Afișăm informațiile utilizatorului doar pentru authority users */}
+        {userRole === 'authority' && (
+          <Text style={styles.listItemUser}>
+            👤 {report.user_full_name} • 📞 {report.user_phone}
+          </Text>
+        )}
+        <Text style={styles.listItemLocation}>
+          📍 {formatCoordinates(report.latitude, report.longitude)}
+        </Text>
+        {report.observed_behavior && (
+          <View style={styles.listItemBehavior}>
+            <Ionicons 
+              name={getBehaviorIcon(report.observed_behavior)} 
+              size={14} 
+              color={getBehaviorColor(report.observed_behavior)} 
+            />
+            <Text style={[styles.listItemBehaviorText, { color: getBehaviorColor(report.observed_behavior) }]}>
+              {report.observed_behavior}
             </Text>
           </View>
-        </View>
-      ) : (
-        filteredUserReports.map((report, index) => renderUserReport(report, index))
-      )}
-    </ScrollView>
-  );
-
-  const renderAllReportsTab = () => (
-    <ScrollView
-      style={styles.tabContent}
-      refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
-      }
-    >
-      {filteredAllReports.length === 0 ? (
-        <View style={styles.emptyCard}>
-          <View style={styles.emptyContainer}>
-            <Ionicons name="document-text-outline" size={64} color="#ccc" />
-            <Text style={styles.emptyTitle}>Niciun raport</Text>
-            <Text style={styles.emptySubtitle}>
-              {selectedDateFilter === 'all' 
-                ? 'Nu există rapoarte de observare a urșilor în sistem.'
-                : `Nu există rapoarte pentru perioada: ${DateUtils.getFilterLabel(selectedDateFilter)}.`
-              }
-            </Text>
+        )}
+        {/* Status pentru authority users */}
+        {userRole === 'authority' && (
+          <View style={styles.listItemStatus}>
+            <ReportStatusDropdown
+              currentStatus={report.status}
+              reportId={report.id}
+              onStatusChange={handleStatusChange}
+              disabled={false}
+            />
           </View>
-        </View>
-      ) : (
-        filteredAllReports.map((report, index) => renderAllReport(report, index))
-      )}
-    </ScrollView>
-  );
+        )}
+      </View>
+    </TouchableOpacity>
+    );
+  };
+
+  const renderUserReportsTab = () => {
+    const reports = filteredUserReports || [];
+    
+    if (reports.length === 0) {
+      return (
+        <ScrollView
+          style={styles.tabContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+        >
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyContainer}>
+              <Ionicons name="document-text-outline" size={64} color="#ccc" />
+              <Text style={styles.emptyTitle}>Niciun raport</Text>
+              <Text style={styles.emptySubtitle}>
+                {selectedDateFilter === 'all' && !searchQuery.trim()
+                  ? 'Nu ai făcut încă niciun raport de observare a urșilor.'
+                  : searchQuery.trim()
+                  ? `Nu s-au găsit rapoarte pentru "${searchQuery}".`
+                  : `Nu ai rapoarte pentru perioada: ${DateUtils.getFilterLabel(selectedDateFilter)}.`
+                }
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+      );
+    }
+
+    if (viewMode === 'list') {
+      return (
+        <FlatList
+          data={reports.filter(report => report)}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item, index }) => renderUserReportListItem(item, index)}
+          style={styles.tabContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      );
+    }
+
+    return (
+      <ScrollView
+        style={styles.tabContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {reports.filter(report => report).map((report, index) => (
+          <View key={report.id}>
+            {renderUserReportCard(report, index)}
+          </View>
+        ))}
+      </ScrollView>
+    );
+  };
+
+  const renderAllReportsTab = () => {
+    const reports = filteredAllReports || [];
+    
+    if (reports.length === 0) {
+      return (
+        <ScrollView
+          style={styles.tabContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+        >
+          <View style={styles.emptyCard}>
+            <View style={styles.emptyContainer}>
+              <Ionicons name="document-text-outline" size={64} color="#ccc" />
+              <Text style={styles.emptyTitle}>Niciun raport</Text>
+              <Text style={styles.emptySubtitle}>
+                {selectedDateFilter === 'all' && !searchQuery.trim()
+                  ? 'Nu există rapoarte de observare a urșilor în sistem.'
+                  : searchQuery.trim()
+                  ? `Nu s-au găsit rapoarte pentru "${searchQuery}".`
+                  : `Nu există rapoarte pentru perioada: ${DateUtils.getFilterLabel(selectedDateFilter)}.`
+                }
+              </Text>
+            </View>
+          </View>
+        </ScrollView>
+      );
+    }
+
+    if (viewMode === 'list') {
+      return (
+        <FlatList
+          data={reports.filter(report => report)}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item, index }) => renderAllReportListItem(item, index)}
+          style={styles.tabContent}
+          refreshControl={
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      );
+    }
+
+    return (
+      <ScrollView
+        style={styles.tabContent}
+        refreshControl={
+          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+        }
+        showsVerticalScrollIndicator={false}
+      >
+        {reports.filter(report => report).map((report, index) => (
+          <View key={report.id}>
+            {renderAllReportCard(report, index)}
+          </View>
+        ))}
+      </ScrollView>
+    );
+  };
+
+  const currentReports = activeTab === 0 ? filteredUserReports : filteredAllReports;
 
   return (
     <SafeAreaView style={styles.container}>
@@ -306,7 +628,12 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
             color: '#fff',
             onPress: onBack
           }}
-          backgroundColor="#FF3B30"
+          rightComponent={{
+            icon: viewMode === 'card' ? 'view-list' : 'view-module',
+            color: '#fff',
+            onPress: () => setViewMode(viewMode === 'card' ? 'list' : 'card')
+          }}
+          backgroundColor="#666600"
         />
       )}
 
@@ -317,35 +644,48 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({ onBack }) => {
         variant="primary"
       >
         <Tab.Item
-          title="Rapoartele mele"
+          key="user-reports"
+          title={`Rapoartele mele (${filteredUserReports.length})`}
           titleStyle={[styles.tabTitle, activeTab === 0 && styles.activeTabTitle]}
           containerStyle={[styles.tabContainer, activeTab === 0 && styles.activeTabContainer]}
         />
-        {canViewOfficialReports && (
-          <Tab.Item
-            title="Toate rapoartele"
-            titleStyle={[styles.tabTitle, activeTab === 1 && styles.activeTabTitle]}
-            containerStyle={[styles.tabContainer, activeTab === 1 && styles.activeTabContainer]}
-          />
-        )}
+        <Tab.Item
+          key="all-reports"
+          title={`Toate rapoartele (${filteredAllReports.length})`}
+          titleStyle={[styles.tabTitle, activeTab === 1 && styles.activeTabTitle]}
+          containerStyle={[styles.tabContainer, activeTab === 1 && styles.activeTabContainer]}
+        />
       </Tab>
+
+      {/* Search Bar - Ascuns */}
+      {/* <View style={styles.searchContainer}>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Caută rapoarte..."
+          value={searchQuery}
+          onChangeText={setSearchQuery}
+        />
+      </View> */}
 
       {/* Filtrul de date pentru rapoarte */}
       <ReportDateFilter
         selectedFilter={selectedDateFilter}
         onFilterChange={handleDateFilterChange}
-        reportCount={activeTab === 0 ? filteredUserReports.length : filteredAllReports.length}
+        reportCount={currentReports.length}
       />
 
       <View style={styles.tabViewContainer}>
-        {activeTab === 0 && (
+        {activeTab === 0 ? (
           <View style={styles.tabViewItem}>
             {renderUserReportsTab()}
           </View>
-        )}
-        {canViewOfficialReports && activeTab === 1 && (
+        ) : activeTab === 1 ? (
           <View style={styles.tabViewItem}>
             {renderAllReportsTab()}
+          </View>
+        ) : (
+          <View style={styles.tabViewItem}>
+            {renderUserReportsTab()}
           </View>
         )}
       </View>
@@ -359,7 +699,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#f5f5f5',
   },
   tabIndicator: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#666600',
     height: 3,
   },
   tabContainer: {
@@ -370,11 +710,25 @@ const styles = StyleSheet.create({
   },
   tabTitle: {
     color: '#666',
-    fontSize: 14,
+    fontSize: 12,
     fontWeight: '600',
   },
   activeTabTitle: {
-    color: '#FF3B30',
+    color: '#666600',
+  },
+  searchContainer: {
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+  },
+  searchInput: {
+    backgroundColor: '#f8f8f8',
+    borderRadius: 20,
+    paddingHorizontal: 15,
+    paddingVertical: 10,
+    fontSize: 14,
   },
   tabViewContainer: {
     flex: 1,
@@ -388,8 +742,10 @@ const styles = StyleSheet.create({
     padding: 15,
   },
   reportCard: {
+    backgroundColor: '#fff',
     borderRadius: 12,
     marginBottom: 15,
+    padding: 15,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -399,22 +755,36 @@ const styles = StyleSheet.create({
   reportHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
+    alignItems: 'flex-start',
     marginBottom: 15,
   },
   reportHeaderLeft: {
     flexDirection: 'row',
     alignItems: 'center',
+    flex: 1,
+    flexWrap: 'wrap',
   },
   reportTitle: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#333',
     marginLeft: 8,
+    marginRight: 10,
   },
   reportDate: {
     fontSize: 12,
     color: '#666',
+    marginLeft: 10,
+  },
+  behaviorBadge: {
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    marginLeft: 5,
+  },
+  behaviorBadgeText: {
+    fontSize: 10,
+    fontWeight: '600',
   },
   reportItem: {
     paddingVertical: 8,
@@ -438,7 +808,7 @@ const styles = StyleSheet.create({
     marginTop: 15,
   },
   deleteButton: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#666600',
     borderRadius: 6,
     paddingHorizontal: 16,
     paddingVertical: 8,
@@ -448,10 +818,72 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginLeft: 4,
   },
+  listItem: {
+    backgroundColor: '#fff',
+    borderRadius: 8,
+    padding: 15,
+    marginBottom: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.05,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  listItemLeft: {
+    flex: 1,
+  },
+  listItemHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 5,
+  },
+  listItemTitle: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    color: '#333',
+  },
+  listItemDate: {
+    fontSize: 12,
+    color: '#666',
+  },
+  listItemUser: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 3,
+  },
+  listItemLocation: {
+    fontSize: 12,
+    color: '#666',
+    marginBottom: 5,
+  },
+  listItemBehavior: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  listItemBehaviorText: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginLeft: 4,
+  },
+  listItemAction: {
+    padding: 10,
+  },
+  listItemStatus: {
+    marginTop: 8,
+    alignItems: 'flex-start',
+  },
+  statusDropdownContainer: {
+    marginTop: 5,
+    alignItems: 'flex-start',
+  },
   emptyCard: {
     borderRadius: 12,
     padding: 40,
     alignItems: 'center',
+    backgroundColor: '#fff',
   },
   emptyContainer: {
     alignItems: 'center',

@@ -26,7 +26,7 @@ export const ReportDateFilter: React.FC<ReportDateFilterProps> = ({
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.titleContainer}>
-          <Ionicons name="calendar-outline" size={20} color="#007AFF" />
+          <Ionicons name="calendar-outline" size={20} color="#999900" />
           <Text style={styles.title}>Filtrează rapoartele</Text>
         </View>
         <View style={styles.countContainer}>
@@ -135,8 +135,8 @@ const styles = StyleSheet.create({
     minHeight: 36,
   },
   filterButtonActive: {
-    backgroundColor: '#007AFF',
-    borderColor: '#007AFF',
+    backgroundColor: '#999900',
+    borderColor: '#999900',
   },
   filterButtonText: {
     fontSize: 14,

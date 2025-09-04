@@ -153,7 +153,7 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
             onPress: handleClose,
             disabled: submitting
           }}
-          backgroundColor="#FF3B30"
+          backgroundColor="#CC6600"
         />
 
         <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
     marginBottom: 15,
   },
   selectedBehaviorButton: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#CC6600',
   },
   selectedBehaviorText: {
     color: 'white',
@@ -379,7 +379,7 @@ const styles = StyleSheet.create({
     marginBottom: 20,
   },
   submitButton: {
-    backgroundColor: '#FF3B30',
+    backgroundColor: '#CC6600',
     borderRadius: 12,
     paddingVertical: 15,
   },

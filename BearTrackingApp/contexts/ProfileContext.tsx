@@ -122,7 +122,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
           phone: profileData.phone || '',
           blood_type: (profileData.blood_type as BloodType) || 'A+',
           emergency_contact: profileData.emergency_contact || '',
-          role: (profileData.role as UserRole) || 'user',
+          role: (profileData.role as UserRole) || 'basic',
         };
         
         const createResult = await createProfile(newProfileData);
@@ -161,7 +161,7 @@ export const ProfileProvider: React.FC<{ children: React.ReactNode }> = ({ child
             phone: profileData.phone || '',
             blood_type: (profileData.blood_type as BloodType) || 'A+',
             emergency_contact: profileData.emergency_contact || '',
-            role: (profileData.role as UserRole) || 'user',
+            role: (profileData.role as UserRole) || 'basic',
           });
           
           if (createResult.success) {

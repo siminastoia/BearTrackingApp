@@ -114,7 +114,7 @@ export const ProfileSetupScreen: React.FC = () => {
           text: 'Completează profilul',
           style: { color: '#fff', fontSize: 20, fontWeight: 'bold' }
         }}
-        backgroundColor="#2089dc"
+        backgroundColor="#666600"
       />
       
       <ScrollView contentContainerStyle={styles.scrollContainer}>
@@ -257,7 +257,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   selectedBloodType: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
   },
   bloodTypeText: {
     fontSize: 14,
@@ -283,13 +283,13 @@ const styles = StyleSheet.create({
     borderRadius: 8,
   },
   selectedRequestAuthority: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
   },
   requestAuthorityText: {
     fontSize: 14,
   },
   submitButton: {
-    backgroundColor: '#2089dc',
+    backgroundColor: '#666600',
     borderRadius: 8,
     paddingVertical: 12,
     marginTop: 10,
