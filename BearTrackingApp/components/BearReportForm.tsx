@@ -19,6 +19,8 @@ import { LocationCoordinates } from '../types/location';
 import { useReportContext } from '../contexts/ReportContext';
 import { useProfile } from '../contexts/ProfileContext';
 import { LocationUtils } from '../utils/locationUtils';
+import { NetworkUtils } from '../utils/networkUtils';
+import { OfflineSMSReportSheet } from './OfflineSMSReportSheet';
 
 interface BearReportFormProps {
   visible: boolean;
@@ -36,9 +38,10 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
   const [selectedBehaviorIndex, setSelectedBehaviorIndex] = useState<number | null>(null);
   const [customBehavior, setCustomBehavior] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [showOfflineSMSSheet, setShowOfflineSMSSheet] = useState(false);
   
   const { createBearReport } = useReportContext();
-  const { profile } = useProfile();
+  const { profile, userRole } = useProfile();
 
   const handleSubmit = async () => {
     if (!profile) {
@@ -46,9 +49,27 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
       return;
     }
 
+    if (submitting) {
+      console.log('Already submitting, ignoring duplicate request');
+      return;
+    }
+
     setSubmitting(true);
 
     try {
+      // Verifică conexiunea la internet
+      const hasInternet = await NetworkUtils.hasInternetConnection();
+      
+      if (!hasInternet) {
+        // Nu există conexiune - deschide sheet-ul pentru SMS
+        console.log('No internet connection detected, opening SMS sheet');
+        setSubmitting(false);
+        setShowOfflineSMSSheet(true);
+        return;
+      }
+      
+      console.log('Internet connection available, proceeding with online submission');
+
       let observedBehavior: string | undefined;
       
       if (selectedBehaviorIndex !== null) {
@@ -81,11 +102,39 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
           ]
         );
       } else {
-        Alert.alert('Eroare', result.error || 'Nu s-a putut trimite raportul. Te rugăm să încerci din nou.');
+        // Dacă trimiterea online eșuează, oferă opțiunea SMS
+        Alert.alert(
+          'Eroare la trimiterea online',
+          'Nu s-a putut trimite raportul online. Vrei să încerci prin SMS?',
+          [
+            {
+              text: 'Renunță',
+              style: 'cancel'
+            },
+            {
+              text: 'Trimite prin SMS',
+              onPress: () => setShowOfflineSMSSheet(true)
+            }
+          ]
+        );
       }
     } catch (error) {
       console.error('Error submitting bear report:', error);
-      Alert.alert('Eroare', 'A apărut o eroare neașteptată. Te rugăm să încerci din nou.');
+      // În caz de eroare neașteptată, oferă opțiunea SMS
+      Alert.alert(
+        'Eroare neașteptată',
+        'A apărut o eroare la trimiterea raportului. Vrei să încerci prin SMS?',
+        [
+          {
+            text: 'Renunță',
+            style: 'cancel'
+          },
+          {
+            text: 'Trimite prin SMS',
+            onPress: () => setShowOfflineSMSSheet(true)
+          }
+        ]
+      );
     } finally {
       setSubmitting(false);
     }
@@ -94,6 +143,31 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
   const resetForm = () => {
     setSelectedBehaviorIndex(null);
     setCustomBehavior('');
+    setShowOfflineSMSSheet(false);
+  };
+
+  const getCurrentReportData = (): BearReportFormData => {
+    let observedBehavior: string | undefined;
+    
+    if (selectedBehaviorIndex !== null) {
+      if (selectedBehaviorIndex === BEAR_BEHAVIORS.length - 1) {
+        observedBehavior = customBehavior.trim() || undefined;
+      } else {
+        observedBehavior = BEAR_BEHAVIORS[selectedBehaviorIndex];
+      }
+    }
+
+    return {
+      observed_behavior: observedBehavior,
+    };
+  };
+
+  const handleSMSSuccess = () => {
+    // Folosește setTimeout pentru a evita conflictele de stare
+    setTimeout(() => {
+      resetForm();
+      onClose();
+    }, 200);
   };
 
   const handleClose = () => {
@@ -200,7 +274,8 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
                 </View>
               </View>
 
-              {profile.blood_type && (
+              {/* Hide blood group field for authority users */}
+              {profile.blood_type && userRole !== 'authority' && (
                 <View style={styles.infoRow}>
                   <Ionicons name="medical" size={20} color="#007AFF" />
                   <View style={styles.infoTextContainer}>
@@ -275,6 +350,22 @@ export const BearReportForm: React.FC<BearReportFormProps> = ({
           </View>
         </ScrollView>
       </View>
+
+      {/* Sheet pentru raportarea offline prin SMS */}
+      {profile && (
+        <OfflineSMSReportSheet
+          visible={showOfflineSMSSheet}
+          onClose={() => setShowOfflineSMSSheet(false)}
+          coordinates={coordinates}
+          reportData={getCurrentReportData()}
+          userInfo={{
+            full_name: profile.full_name,
+            phone: profile.phone,
+            blood_type: profile.blood_type,
+          }}
+          onSuccess={handleSMSSuccess}
+        />
+      )}
     </Modal>
   );
 };

@@ -10,7 +10,16 @@ export class NetworkUtils {
   static async hasInternetConnection(): Promise<boolean> {
     try {
       const netInfoState = await NetInfo.fetch();
-      return netInfoState.isConnected === true && netInfoState.isInternetReachable === true;
+      const isConnected = netInfoState.isConnected === true && netInfoState.isInternetReachable === true;
+      
+      console.log('Network check:', {
+        isConnected: netInfoState.isConnected,
+        isInternetReachable: netInfoState.isInternetReachable,
+        type: netInfoState.type,
+        result: isConnected
+      });
+      
+      return isConnected;
     } catch (error) {
       console.warn('Error checking internet connection:', error);
       return false;

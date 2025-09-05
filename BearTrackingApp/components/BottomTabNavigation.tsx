@@ -2,6 +2,7 @@ import React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { Text, Icon } from 'react-native-elements';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useProfile } from '../contexts/ProfileContext';
 
 export type TabType = 'home' | 'map' | 'chat' | 'reports' | 'profile';
 
@@ -55,10 +56,19 @@ export const BottomTabNavigation: React.FC<BottomTabNavigationProps> = ({
   onTabPress,
 }) => {
   const insets = useSafeAreaInsets();
+  const { userRole } = useProfile();
+
+  // Filter out AI Assistant tab for authority users
+  const visibleTabs = tabs.filter(tab => {
+    if (tab.key === 'chat' && userRole === 'authority') {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <View style={[styles.container, { paddingBottom: insets.bottom }]}>
-      {tabs.map((tab) => {
+      {visibleTabs.map((tab) => {
         const isActive = activeTab === tab.key;
         return (
           <TouchableOpacity

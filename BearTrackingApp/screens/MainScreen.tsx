@@ -7,10 +7,12 @@ import { ReportsScreen } from './ReportsScreen';
 import { ProfileScreen } from './ProfileScreen';
 import { AIAssistantScreen } from './AIAssistantScreen';
 import { CreateAnnouncementScreen } from './CreateAnnouncementScreen';
+import { useProfile } from '../contexts/ProfileContext';
 
 export const MainScreen: React.FC = () => {
   const [activeTab, setActiveTab] = useState<TabType>('home');
   const [showCreateAnnouncement, setShowCreateAnnouncement] = useState(false);
+  const { userRole } = useProfile();
 
   const handleNavigateToCreateAnnouncement = () => {
     setShowCreateAnnouncement(true);
@@ -45,6 +47,14 @@ export const MainScreen: React.FC = () => {
       case 'map':
         return <MapScreen onBack={() => setActiveTab('home')} />;
       case 'chat':
+        // Prevent access to AI Assistant for authority users
+        if (userRole === 'authority') {
+          return (
+            <HomeScreen 
+              onNavigateToCreateAnnouncement={handleNavigateToCreateAnnouncement}
+            />
+          );
+        }
         return <AIAssistantScreen onBack={() => setActiveTab('home')} />;
       case 'reports':
         return <ReportsScreen onBack={() => setActiveTab('home')} />;

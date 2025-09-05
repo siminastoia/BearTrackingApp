@@ -14,6 +14,7 @@ import * as SMS from 'expo-sms';
 import NetInfo from '@react-native-community/netinfo';
 import { supabase } from '../lib/supabase';
 import { openDB, insertQueuedReport, ReportPayload } from '../lib/sqlite';
+import { useProfile } from '../contexts/ProfileContext';
 
 interface ProfilePII {
   full_name: string;
@@ -34,7 +35,7 @@ const BEHAVIOR_OPTIONS = [
   { key: 'agresiv', label: '🚨 Agresiv', color: '#FF0000' },
 ];
 
-export async function submitReport(observed_behavior: string, notes?: string): Promise<void> {
+export async function submitReport(observed_behavior: string, notes?: string, userRole?: string): Promise<void> {
   // Initialize SQLite database
   await openDB();
   
@@ -74,19 +75,26 @@ export async function submitReport(observed_behavior: string, notes?: string): P
       throw new Error('Profilul nu a fost găsit. Te rugăm să-ți completezi profilul mai întâi.');
     }
 
+    // Prepare report data, excluding blood_type for authority users
+    const reportData: any = {
+      user_id: user.id,
+      latitude: location.coords.latitude,
+      longitude: location.coords.longitude,
+      user_name: profile.full_name,
+      phone_number: profile.phone,
+      observed_behavior: finalBehavior,
+      report_time: reportTime,
+      source: 'app'
+    };
+
+    // Only include blood_type for non-authority users
+    if (userRole !== 'authority') {
+      reportData.blood_type = profile.blood_type;
+    }
+
     const { error } = await supabase
       .from('bear_reports')
-      .insert({
-        user_id: user.id,
-        latitude: location.coords.latitude,
-        longitude: location.coords.longitude,
-        user_name: profile.full_name,
-        phone_number: profile.phone,
-        blood_type: profile.blood_type,
-        observed_behavior: finalBehavior,
-        report_time: reportTime,
-        source: 'app'
-      });
+      .insert(reportData);
 
     if (error) {
       throw new Error(`Eroare la trimiterea raportului: ${error.message}`);
@@ -135,9 +143,16 @@ export async function submitReport(observed_behavior: string, notes?: string): P
           minute: '2-digit'
         });
 
-        const bloodTypeText = profilePII.blood_type ? profilePII.blood_type : '0+';
+        // Prepare SMS message, excluding blood group for authority users
+        let smsMessage = `ALERTĂ URS\nCoord: ${location.coords.latitude}, ${location.coords.longitude}\nComportament: ${finalBehavior}\nNume: ${profilePII.full_name}`;
         
-        const smsMessage = `ALERTĂ URS\nCoord: ${location.coords.latitude}, ${location.coords.longitude}\nComportament: ${finalBehavior}\nNume: ${profilePII.full_name} | Grupă: ${bloodTypeText}\nTelefon: ${profilePII.phone}\nOra: ${localTime}`;
+        // Only include blood group for non-authority users
+        if (userRole !== 'authority') {
+          const bloodTypeText = profilePII.blood_type ? profilePII.blood_type : '0+';
+          smsMessage += ` | Grupă: ${bloodTypeText}`;
+        }
+        
+        smsMessage += `\nTelefon: ${profilePII.phone}\nOra: ${localTime}`;
 
         try {
           await SMS.sendSMSAsync([emergencyNumber], smsMessage);
@@ -159,6 +174,7 @@ const ReportForm: React.FC<ReportFormProps> = ({
   const [notes, setNotes] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(false);
   const [isOnline, setIsOnline] = useState<boolean>(true);
+  const { userRole } = useProfile();
 
   useEffect(() => {
     // Monitor network connectivity
@@ -178,7 +194,7 @@ const ReportForm: React.FC<ReportFormProps> = ({
     setLoading(true);
 
     try {
-      await submitReport(selectedBehavior, notes.trim() || undefined);
+      await submitReport(selectedBehavior, notes.trim() || undefined, userRole);
       
       // Check if we're online to show appropriate success message
       const netInfo = await NetInfo.fetch();

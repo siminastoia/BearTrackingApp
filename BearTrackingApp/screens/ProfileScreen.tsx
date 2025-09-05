@@ -167,12 +167,15 @@ export const ProfileScreen: React.FC = () => {
               </ListItem.Content>
             </ListItem>
 
-            <ListItem containerStyle={styles.listItem}>
-              <ListItem.Content>
-                <ListItem.Title>Grupa sanguină</ListItem.Title>
-                <ListItem.Subtitle>{profile.blood_type}</ListItem.Subtitle>
-              </ListItem.Content>
-            </ListItem>
+            {/* Hide blood group field for authority users */}
+            {userRole !== 'authority' && (
+              <ListItem containerStyle={styles.listItem}>
+                <ListItem.Content>
+                  <ListItem.Title>Grupa sanguină</ListItem.Title>
+                  <ListItem.Subtitle>{profile.blood_type}</ListItem.Subtitle>
+                </ListItem.Content>
+              </ListItem>
+            )}
 
             <ListItem containerStyle={styles.listItem}>
               <ListItem.Content>

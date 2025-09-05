@@ -30,7 +30,7 @@ export const ProfileSetupScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [selectedBloodTypeIndex, setSelectedBloodTypeIndex] = useState(0);
   const [selectedRequestAuthorityIndex, setSelectedRequestAuthorityIndex] = useState(0);
-  const { createProfile } = useProfile();
+  const { createProfile, userRole } = useProfile();
 
   const handleInputChange = (field: keyof ProfileFormData, value: string) => {
     setFormData(prev => ({
@@ -59,10 +59,14 @@ export const ProfileSetupScreen: React.FC = () => {
     const validations = [
       ValidationUtils.validateFullName(formData.full_name),
       ValidationUtils.validatePhoneNumber(formData.phone),
-      ValidationUtils.validateBloodType(formData.blood_type),
       ValidationUtils.validateEmergencyContact(formData.emergency_contact),
       ValidationUtils.validateRequestAuthority(formData.request_authority || 'Nu'),
     ];
+
+    // Only validate blood type for non-authority users
+    if (userRole !== 'authority') {
+      validations.push(ValidationUtils.validateBloodType(formData.blood_type));
+    }
 
     for (const validation of validations) {
       if (!validation.isValid) {
@@ -144,25 +148,30 @@ export const ProfileSetupScreen: React.FC = () => {
             containerStyle={styles.inputContainer}
           />
 
-          <Text style={styles.bloodTypeLabel}>Grupa sanguină:</Text>
-          <View style={styles.bloodTypeContainer}>
-            <ButtonGroup
-              buttons={bloodTypeButtons1}
-              selectedIndex={selectedBloodTypeIndex < 4 ? selectedBloodTypeIndex : -1}
-              onPress={(index) => handleBloodTypeChange(index)}
-              containerStyle={styles.bloodTypeGroup}
-              selectedButtonStyle={styles.selectedBloodType}
-              textStyle={styles.bloodTypeText}
-            />
-            <ButtonGroup
-              buttons={bloodTypeButtons2}
-              selectedIndex={selectedBloodTypeIndex >= 4 ? selectedBloodTypeIndex - 4 : -1}
-              onPress={(index) => handleBloodTypeChange(index + 4)}
-              containerStyle={styles.bloodTypeGroup}
-              selectedButtonStyle={styles.selectedBloodType}
-              textStyle={styles.bloodTypeText}
-            />
-          </View>
+          {/* Hide blood group field for authority users */}
+          {userRole !== 'authority' && (
+            <>
+              <Text style={styles.bloodTypeLabel}>Grupa sanguină:</Text>
+              <View style={styles.bloodTypeContainer}>
+                <ButtonGroup
+                  buttons={bloodTypeButtons1}
+                  selectedIndex={selectedBloodTypeIndex < 4 ? selectedBloodTypeIndex : -1}
+                  onPress={(index) => handleBloodTypeChange(index)}
+                  containerStyle={styles.bloodTypeGroup}
+                  selectedButtonStyle={styles.selectedBloodType}
+                  textStyle={styles.bloodTypeText}
+                />
+                <ButtonGroup
+                  buttons={bloodTypeButtons2}
+                  selectedIndex={selectedBloodTypeIndex >= 4 ? selectedBloodTypeIndex - 4 : -1}
+                  onPress={(index) => handleBloodTypeChange(index + 4)}
+                  containerStyle={styles.bloodTypeGroup}
+                  selectedButtonStyle={styles.selectedBloodType}
+                  textStyle={styles.bloodTypeText}
+                />
+              </View>
+            </>
+          )}
 
           <Input
             placeholder="Persoană de contact (ex: Maria Popescu)"
