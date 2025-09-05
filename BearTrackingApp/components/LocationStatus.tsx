@@ -36,7 +36,7 @@ export const LocationStatus: React.FC<LocationStatusProps> = ({
     if (!permissionStatus) {
       return {
         text: 'Se verifică permisiunile...',
-        color: '#666',
+        color: '#999900',
         status: 'primary' as const,
       };
     }
@@ -59,7 +59,7 @@ export const LocationStatus: React.FC<LocationStatusProps> = ({
 
     return {
       text: 'Locație disponibilă',
-      color: '#007AFF',
+      color: '#999900',
       status: 'primary' as const,
     };
   };
