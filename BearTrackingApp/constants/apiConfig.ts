@@ -8,8 +8,8 @@ export const API_CONFIG = {
   // OpenAI API Key - configured from environment variables
   OPENAI_API_KEY: process.env.EXPO_PUBLIC_OPENAI_API_KEY || 'your-openai-api-key-here',
   
-  // Configurări OpenAI - folosim modelul recomandat
-  OPENAI_MODEL: 'gpt-4o-mini', // Model mai nou și mai eficient
+  // Configurări OpenAI
+  OPENAI_MODEL: 'gpt-4o-mini',
   
   // Limitări pentru siguranță și performanță
   MAX_TOKENS: 800, // Mărit pentru răspunsuri mai detaliate

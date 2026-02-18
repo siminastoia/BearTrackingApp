@@ -2,9 +2,7 @@ import * as Location from 'expo-location';
 import { LocationData, LocationCoordinates, LocationPermissionStatus, MapRegion } from '../types/location';
 
 export class LocationService {
-  /**
-   * Verifică dacă permisiunea pentru locație este acordată
-   */
+  /*Verifică dacă permisiunea pentru locație este acordată*/
   static async checkPermission(): Promise<LocationPermissionStatus> {
     try {
       const { status, canAskAgain } = await Location.getForegroundPermissionsAsync();
@@ -23,10 +21,7 @@ export class LocationService {
       };
     }
   }
-
-  /**
-   * Cere permisiunea pentru locație
-   */
+  /**Cere permisiunea pentru locație*/
   static async requestPermission(): Promise<LocationPermissionStatus> {
     try {
       const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
@@ -58,9 +53,7 @@ export class LocationService {
     }
   }
 
-  /**
-   * Obține locația curentă
-   */
+    /**Obține locația curentă*/
   static async getCurrentLocation(): Promise<{ data: LocationData | null; error?: string }> {
     try {
       // Verifică permisiunea

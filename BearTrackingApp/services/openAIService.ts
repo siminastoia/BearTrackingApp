@@ -17,13 +17,10 @@ export interface OpenAIResponse {
     total_tokens: number;
   };
 }
-
 export class OpenAIService {
   private static openaiClient: OpenAI | null = null;
 
-  /**
-   * Inițializează clientul OpenAI
-   */
+  /*Inițializează clientul OpenAI */
   private static getClient(): OpenAI {
     if (!this.openaiClient) {
       this.openaiClient = new OpenAI({
@@ -34,9 +31,7 @@ export class OpenAIService {
     return this.openaiClient;
   }
 
-  /**
-   * Verifică dacă serviciul este configurat corect
-   */
+  /**Verifică dacă serviciul este configurat corect*/
   static isConfigured(): boolean {
     return isOpenAIConfigured();
   }

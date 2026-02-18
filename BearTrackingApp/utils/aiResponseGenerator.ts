@@ -1,8 +1,6 @@
 import { PRESET_QUESTIONS, OFFLINE_RULES } from '../constants/aiAssistant';
 
-/**
- * Generator de răspunsuri inteligente pentru asistentul AI
- */
+/*** Generator de răspunsuri inteligente pentru asistentul AI*/
 export class AIResponseGenerator {
   
   /**
